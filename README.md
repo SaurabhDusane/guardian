@@ -3,14 +3,24 @@
 [![CI](https://github.com/SaurabhDusane/guardian/actions/workflows/ci.yml/badge.svg)](https://github.com/SaurabhDusane/guardian/actions/workflows/ci.yml)
 [![Nightly](https://github.com/SaurabhDusane/guardian/actions/workflows/nightly.yml/badge.svg)](https://github.com/SaurabhDusane/guardian/actions/workflows/nightly.yml)
 
-Guardian is a self-healing maintenance layer that attaches to an existing ETL pipeline.
-It snapshots every block's output and validates it. When a block goes bad, the
-pipeline keeps flowing instead of stopping: consumers are rolled back to the
-block's last-good snapshot, failing records are quarantined (never dropped), and
-dependents are rerouted through declared fallback edges. Once the block is fixed,
-its quarantined records are replayed into a new snapshot. The same core runs as a
-standalone YAML-driven DAG runner and as a Dagster plugin, and both modes run the
-identical pipeline spec.
+Guardian is a self-healing layer that attaches to an existing ETL pipeline. When one
+block goes bad, the rest of the pipeline keeps running, and no row is silently lost.
+
+- **Contain.** Every block's output is validated and snapshotted. Failing records are
+  quarantined, never dropped, and consumers read the block's last-good snapshot or a
+  declared fallback instead of the bad output.
+- **Recover.** Once the block is fixed, its quarantined records are replayed into a new
+  snapshot. A new version of a block can run in shadow on live inputs before it is
+  promoted, and a promotion can be rolled back.
+- **Explain.** An optional LLM agent diagnoses a failure from a redacted evidence bundle
+  and can propose a fix as a draft pull request. It never merges or promotes anything.
+- **One core, two runners.** The same core runs as a standalone YAML-driven DAG runner and
+  as a Dagster plugin, and both run the identical pipeline spec.
+
+[Case study and interactive demo](https://portfolio-website-two-sigma-63.vercel.app/projects/guardian) ·
+[Quickstart](#quickstart) ·
+[Walkthrough of a failure](#walkthrough-heavy-corruption-in-one-block-scenario-3) ·
+[Design decisions](#design-decisions)
 
 ## Architecture
 
