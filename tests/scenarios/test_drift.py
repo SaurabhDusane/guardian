@@ -7,16 +7,18 @@ the usual containment downstream) or reports it (WARN -> event, output promoted)
 
 import dataclasses
 
+import pandas as pd
 import pytest
 
 from guardian.agent.evidence import build_evidence
 from guardian.core.drift import DRIFT_RULE
 from guardian.core.events import EventKind
 from guardian.core.guardian import Guardian
-from guardian.core.models import BlockStatus, DriftPolicy, DriftThresholds
-from guardian.demo.faults import drift
+from guardian.core.models import BlockStatus, DriftPolicy, DriftThresholds, Quality
+from guardian.demo.faults import crash, drift
 
 from ..helpers.roles import representative, role_params
+from .runners import StandaloneRunner
 from .test_scenarios import ROLES, SPEC, assert_dependents_follow_rules, check_invariants
 
 by_role = pytest.mark.parametrize("role", role_params(ROLES))
@@ -103,3 +105,47 @@ def test_11c_drift_below_fail_threshold_only_warns(runner, role: str) -> None:
     (event,) = runner.events(EventKind.DRIFT, block=block)
     assert event.data["level"] == "WARN" and event.data["columns"]
     check_invariants(runner, "r4")
+
+
+# ---------------------------------------------------------------- drift and fallbacks
+
+
+def _fallback_edge() -> tuple[str, str, str]:
+    """(consumer, the block it normally reads, the block its fallback reads)."""
+    for block in SPEC.blocks:
+        for edge in block.fallbacks:
+            return block.name, edge.replaces, edge.source
+    raise AssertionError("the demo spec declares no fallback")
+
+
+def test_11d_a_skewed_fallback_source_does_not_reach_the_consumer(tmp_path) -> None:
+    """The skew starts at the block the fallback reads. Its own check stops it there, so
+    the consumer reads the last good data and not the same skew through the fallback."""
+    consumer, _, source = _fallback_edge()
+    runner = StandaloneRunner(SPEC, tmp_path)
+    warm_up(runner)
+    runner.inject_fault(source, drift())
+    result = runner.run("r4")
+    assert result[source].outcome == "ROLLBACK"
+    assert runner.provenance(consumer, "r4")["quality"] == Quality.STALE.value
+    before, after = runner.snapshot(consumer, "r3"), runner.snapshot(consumer, "r4")
+    pd.testing.assert_frame_equal(before, after)
+
+
+def test_11e_a_fallback_run_only_warns_and_is_not_learned_from(tmp_path) -> None:
+    consumer, protected, _ = _fallback_edge()
+    runner = StandaloneRunner(SPEC, tmp_path)
+    strict = DriftPolicy(warn=DriftThresholds(psi=1e-9, z=1e-9), fail=DriftThresholds(psi=1e-9))
+    with_drift(runner, consumer, strict)
+    warm_up(runner)
+    runner.inject_fault(protected, crash())
+    result = runner.run("r4")
+    # The adapter leaves things out, so the output differs, but it is still delivered.
+    assert result[consumer].outcome == "PASS"
+    assert runner.provenance(consumer, "r4")["quality"] == Quality.FALLBACK.value
+    (event,) = runner.events(EventKind.DRIFT, block=consumer)
+    assert event.data["level"] == "WARN"
+    runner.clear_faults(protected)
+    assert runner.run("r5")[consumer].outcome == "PASS"
+    with Guardian(runner.spec, tmp_path) as g:
+        assert g.drift.get(consumer, "r5")["reference_runs"] == ["r1", "r2", "r3"]

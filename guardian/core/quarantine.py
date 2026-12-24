@@ -40,7 +40,8 @@ def rows_to_payloads(df: pd.DataFrame) -> list[str]:
     if len(df.columns) == 0:
         return ["{}"] * len(df)
     records = json.loads(df.to_json(orient="records", date_format="iso", date_unit="us"))
-    return [json.dumps(r, sort_keys=True) for r in records]
+    encode = json.JSONEncoder(sort_keys=True).encode  # json.dumps would build one per row
+    return [encode(r) for r in records]
 
 
 def restore_dtypes(df: pd.DataFrame, dtypes: Mapping[str, Any]) -> pd.DataFrame:
@@ -94,6 +95,10 @@ class QuarantineStore(Protocol):
         self, block: str, status: QuarantineStatus = QuarantineStatus.QUARANTINED
     ) -> tuple[list[int], pd.DataFrame]:
         """Return (ids, DataFrame of original rows) for ``block`` in ``status``."""
+        ...
+
+    def run_ids(self, ids: Iterable[int]) -> list[str]:
+        """The distinct runs that the records ``ids`` came from, sorted."""
         ...
 
     def mark_replayed(self, ids: Iterable[int], replay_run_id: str) -> int:
@@ -158,10 +163,12 @@ class DuckDBQuarantineStore:
         if not entries:
             return []
         now = datetime.now(UTC)
+        for block in {e.block for e in entries}:
+            validate_name(block, "block name")
+        for run_id in {e.run_id for e in entries}:
+            validate_name(run_id, "run_id")
         rows = []
         for e in entries:
-            validate_name(e.block, "block name")
-            validate_name(e.run_id, "run_id")
             json.loads(e.payload_json)  # reject malformed payloads up front
             rows.append(
                 (
@@ -235,10 +242,28 @@ class DuckDBQuarantineStore:
     def load_frame(
         self, block: str, status: QuarantineStatus = QuarantineStatus.QUARANTINED
     ) -> tuple[list[int], pd.DataFrame]:
-        records = self.list(block=block, status=status)
-        ids = [r.id for r in records]
-        frame = pd.DataFrame([r.payload() for r in records])
+        # Only the two columns a replay needs, and all payloads parsed in one call:
+        # building a QuarantineRecord per row dominated replays of many rows.
+        where, params = self._filters(block=block, status=status)
+        with self._connect() as con:
+            rows = con.execute(
+                f"SELECT id, payload_json FROM quarantine{where} ORDER BY id", params
+            ).fetchall()
+        ids = [int(r[0]) for r in rows]
+        # ``add`` accepts only valid JSON, so the joined text is a valid JSON array.
+        frame = pd.DataFrame(json.loads("[" + ",".join(r[1] for r in rows) + "]"))
         return ids, frame
+
+    def run_ids(self, ids: Iterable[int]) -> list[str]:
+        wanted = pd.DataFrame({"id": [int(i) for i in ids]}, dtype="int64")
+        with self._connect() as con:
+            con.register("_wanted_ids", wanted)
+            rows = con.execute(
+                "SELECT DISTINCT run_id FROM quarantine "
+                "WHERE id IN (SELECT id FROM _wanted_ids) ORDER BY run_id"
+            ).fetchall()
+            con.unregister("_wanted_ids")
+        return [r[0] for r in rows]
 
     def mark_replayed(self, ids: Iterable[int], replay_run_id: str) -> int:
         id_list = [int(i) for i in ids]

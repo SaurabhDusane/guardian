@@ -76,7 +76,9 @@ class LocalParquetSnapshotStore:
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
         try:
-            df.to_parquet(tmp, engine="pyarrow")
+            # Snapshots are always read whole, so the per-column min/max statistics
+            # would never be used; computing them is about a fifth of the write.
+            df.to_parquet(tmp, engine="pyarrow", write_statistics=False)
             if path.exists():  # lost a race with another writer
                 raise SnapshotExistsError(f"snapshot ({block}, {run_id}) already exists")
             os.replace(tmp, path)

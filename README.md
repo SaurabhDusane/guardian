@@ -18,9 +18,67 @@ block goes bad, the rest of the pipeline keeps running, and no row is silently l
   as a Dagster plugin, and both run the identical pipeline spec.
 
 [Case study and interactive demo](https://portfolio-website-two-sigma-63.vercel.app/projects/guardian) ·
+[Failure test](#failure-test) ·
 [Quickstart](#quickstart) ·
 [Walkthrough of a failure](#walkthrough-heavy-corruption-in-one-block-scenario-3) ·
 [Design decisions](#design-decisions)
+
+## Failure test
+
+Every step of the demo pipeline is broken in every way the test knows, and the tables at
+the end of the pipeline are compared with what that day should have produced.
+
+<!-- failure-test:start -->
+189 failures: 8 steps, 8 kinds of failure, 3 different days of 10,000 orders each. Run 2026-12-24 at commit `856d7eab89`.
+
+| What the final tables showed | No checks | Checks that stop the run | Guardian |
+|---|---:|---:|---:|
+| Today's numbers, all correct | 9 (5%) | 6 (3%) | 6 (3%) |
+| Today's numbers, some rows or detail missing, flagged | 0 | 0 | 69 (37%) |
+| Yesterday's numbers, flagged | 63 (33%) | 135 (71%) | 93 (49%) |
+| Wrong numbers, but flagged | 0 | 0 | 5 (3%) |
+| Wrong numbers, nothing flagged | 117 (62%) | 48 (25%) | 16 (8%) |
+
+- **After the fix:** the day was run again and the final tables were fully correct in 189 of 189 cases.
+- **Rows lost:** 0. Every row a step produced was in its output or in quarantine.
+- **False alarms:** 0 on 30 ordinary days.
+<!-- failure-test:end -->
+
+**The three pipelines** run the same step functions on the same broken day, after five
+ordinary days:
+- **No checks:** the functions alone. A crash stops everything after it.
+- **Checks that stop the run:** the same functions with the same schemas Guardian uses. A
+  step with any failing row fails, and nothing after it runs. Steps that do not depend on it
+  still do.
+- **Guardian:** the demo pipeline as it ships.
+
+A table that was not rebuilt still holds yesterday's numbers, in all three. A failure that
+reaches two final tables gets the worse result of the two. "Some rows or detail missing" is
+only given when every number in the table, recomputed from the rows it does contain, is right;
+one cent off counts as wrong. Detail goes missing when a table is built from a fallback, which
+has no customer segments.
+
+Running the day again after a fix gives correct tables in any of the three. The difference is
+what readers see until then, and whether anyone knows there is something to fix.
+
+**What Guardian misses.** The one kind of failure that gets through is "every amount is 2%
+too high". Each value is valid and the change is about as small as the difference between two
+ordinary days. The skew check sometimes warns, but never holds the data back, and usually
+nothing is flagged. Catching it takes a comparison with another source, such as the payment
+provider's total, and Guardian does not do that.
+
+**What the test changed.** Its first runs found four gaps, all fixed since: a fallback that
+passed on the same skewed data it was meant to avoid, a dropped column that no schema
+mentioned, a day with a missing column that made the next good day look wrong, and customer
+ids that went missing without a trace. The table was made after those fixes.
+
+**Limits.** The data is synthetic and well formed apart from the failure. Its ordinary days
+all follow the same pattern, so the false-alarm count says nothing about weekends, holidays
+or growth.
+
+Every case is in [`bench/failures.md`](bench/failures.md). `uv run python
+bench/run_failures.py` runs the test again; `--quick` is a smaller version. Nothing in it is
+timed, so the result does not depend on the machine.
 
 ## Architecture
 
@@ -696,9 +754,10 @@ that quietly took over. Any block can opt into statistical drift detection:
 **Profile.** Guardian learns a profile from the block's last `window` promoted
 snapshots, the runs it PASSed. Per column it records the null rate and, for numeric
 columns, the mean, std and quantile bins; for categorical ones, the category
-frequencies. Merge-key columns are not profiled (they are row identity, not a
-distribution), and neither are datetimes or text with more than `max_categories`
-distinct values.
+frequencies. For datetimes and text with more than `max_categories` distinct values, such as
+emails, it records only the null rate (`presence`). Merge-key columns are not profiled: they
+are row identity, not a distribution. A run that lacks a column, or that was built from a
+fallback, does not count towards what is normal.
 
 **Score.** After validation passes, each run's good rows are scored against the
 profile:
@@ -706,10 +765,17 @@ profile:
 - **PSI** (population stability index) for every tracked column. Categorical columns
   compare category shares; numeric columns compare the share of rows in each of the
   profile's quantile bins. Nulls get a bin of their own, so a null burst moves the PSI
-  too, and an unseen category counts as `__other__`.
+  too, and an unseen category counts as `__other__`. A PSI only counts if it is also above
+  what random sampling can produce for that many rows and bins. Without that, a table with a
+  few hundred rows raises false alarms.
 - **z-score** of the mean shift for numeric columns: `|mean_now − mean_ref| / (std_ref /
   √n)`. It is a sensitive test on large outputs; set `z` to `null` (or raise it) to rely
   on PSI alone.
+- **z-score** of the change in null rate, for every column. It only counts when the rate
+  moved by at least two percentage points.
+
+A column that the profile knows and the output lacks scores as all nulls, so a renamed or
+dropped column is caught even if the schema does not mention it.
 
 **Verdict.** A column reaching a `warn` threshold makes the run WARN; reaching a `fail`
 threshold makes it FAIL:
@@ -721,6 +787,18 @@ threshold makes it FAIL:
   in fact correct, replaying the block accepts it (`guardian replay`): replay
   re-validates rows but does not re-check drift, so it is the human override.
 
+An output built from a fallback can only WARN. It is meant to differ from a normal one, and
+failing it would undo the fallback.
+
+**Where to turn it on.** A step's check also catches skew that comes from the steps before
+it, so not every step needs one. Turn it on for the source, the final tables, any step with a
+fallback, and **the step the fallback reads**. Without the last one, a skew that starts early
+fails the protected step and then reaches the consumer through the fallback anyway.
+
+**What it costs.** Each check reads the last `window` snapshots. At 100k rows the demo's five
+checks add about 0.9 s to a run of about 3.3 s. The [benchmarks](#results) do not include
+this, because every repeat starts with no history.
+
 Every check is written to `.guardian/drift/<block>/<run_id>.json`. `guardian drift
 <block> [--run <run_id>]` shows it for any block. The agent's evidence bundle gains a
 `drift` item with each column's PSI and z, the thresholds and the reference runs;
@@ -728,7 +806,8 @@ redacted columns show scores only, never values.
 
 ### Example
 
-The demo turns drift detection on for `b6_enrich`. The `drift` fault skews an output
+The demo turns drift detection on for five steps: `b1_ingest`, `b5_normalize`, `b6_enrich`,
+`b7_customers` and `b8_aggregate`. The `drift` fault skews an output
 while keeping every row schema-valid. In half the rows each column takes a value it
 already holds elsewhere (a number's maximum, a category's most frequent value), and the
 merge key is left alone:
@@ -750,13 +829,16 @@ $ guardian drift b6_enrich
 │ order_size     │ categorical │ 0.204 │       │ 0.0% -> 0.0%     │                 │ WARN  │
 │ region         │ categorical │ 0.137 │       │ 0.0% -> 0.0%     │                 │ WARN  │
 │ segment        │ categorical │ 0.098 │       │ 0.0% -> 0.0%     │                 │ OK    │
+│ customer_id    │ presence    │ 0.008 │       │ 2.3% -> 1.1%     │                 │ OK    │
+│ order_date     │ presence    │ 0.000 │       │ 0.0% -> 0.0%     │                 │ OK    │
 └────────────────┴─────────────┴───────┴───────┴──────────────────┴─────────────────┴───────┘
 FAIL: distribution drift: amount_usd (PSI 1.088 >= 0.25; z 59.11 >= 6.0), unit_price_usd (PSI 1.054
 >= 0.25; z 62.98 >= 6.0), quantity (PSI 0.975 >= 0.25; z 20.41 >= 6.0) and 4 more
 ```
 
-The clean run r3 scores PSI 0.000 on every column. `order_id` (the merge key) and
-`customer_id` (too many distinct values) are not tracked.
+The clean run r3 scores PSI 0.000 on every column. `order_id` (the merge key) is not
+tracked, and for `customer_id` (too many distinct values) and `order_date` only the null rate
+is.
 
 **How it is tested.** Scenario 11 runs for every DAG role, under both runners
 ([`tests/scenarios/test_drift.py`](tests/scenarios/test_drift.py)):
@@ -768,8 +850,9 @@ The clean run r3 scores PSI 0.000 on every column. `order_id` (the merge key) an
   logged, and the evidence bundle carries the drift details.
 - **11c:** below the fail threshold, it only WARNs.
 
-Unit tests cover the PSI and z maths, null bursts, unseen categories, thresholds,
-history windows and the policy validation.
+Unit tests cover the PSI and z maths, sampling noise on small outputs, null bursts, missing
+columns, unseen categories, thresholds, history windows and the policy validation. The
+[failure test](#failure-test) covers the whole pipeline.
 
 ## Automated diagnosis
 
@@ -1457,22 +1540,22 @@ details (IQRs, every sample, machine specs, the blocks used and the methodology)
 [`bench/results.md`](bench/results.md).
 
 <!-- bench-results:start -->
-Measured 2026-12-24 at commit `fe524196e0` on Intel(R) Xeon(R) Processor @ 2.10GHz (4 cores / 4 threads, 15.7 GiB RAM), Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39, CPython 3.13.18. Median of 5 repeats after 1 warm-up, fresh storage root per repeat; IQR = interquartile range.
+Measured 2026-12-24 at commit `63d9b59420` on Intel(R) Xeon(R) Processor @ 2.10GHz (4 cores / 4 threads, 15.7 GiB RAM), Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39, CPython 3.13.18. Median of 5 repeats after 1 warm-up, fresh storage root per repeat; IQR = interquartile range.
 
 | Measurement | 10k rows | 100k rows | 1M rows |
 |---|---:|---:|---:|
-| Bare run, no Guardian (a) | 0.31 s (IQR 0.01) | 2.58 s (IQR 0.04) | 26.6 s (IQR 1.97) |
-| Guardian core only (b): added over (a) | **+65.9%** (0.52 s) | **+31.9%** (3.41 s) | **+23.6%** (32.9 s) |
-| + provenance (c): added over (a) | **+92.9%** (0.61 s) | **+29.6%** (3.35 s) | **+15.0%** (30.6 s) |
-| + observability exporters (d): added over (a) | **+87.9%** (0.59 s) | **+31.6%** (3.40 s) | **+21.7%** (32.4 s) |
-| Throughput, clean run | 11,750 rows/s (IQR 140) | 24,540 rows/s (IQR 2,815) | 26,894 rows/s (IQR 1,100) |
-| Throughput, fallback-protected block crashed | 12,021 rows/s (IQR 155), **102%** of clean | 25,084 rows/s (IQR 1,372), **102%** of clean | 28,235 rows/s (IQR 1,458), **105%** of clean |
-| Throughput, unprotected block crashed | 13,001 rows/s (IQR 90.2), **111%** of clean | 25,996 rows/s (IQR 1,452), **106%** of clean | 29,149 rows/s (IQR 2,294), **108%** of clean |
-| Recovery, 1% of rows quarantined | **1.10 s (IQR 0.06)** (100 rows) | **1.20 s (IQR 0.04)** (1,000 rows) | **1.80 s (IQR 0.04)** (10,000 rows) |
-| Recovery, 10% of rows quarantined | **1.11 s (IQR 0.03)** (1,000 rows) | **1.31 s (IQR 0.05)** (10,000 rows) | **3.60 s (IQR 1.26)** (100,000 rows) |
-| Recovery, 50% of rows quarantined | **1.16 s (IQR 0.06)** (5,000 rows) | **2.11 s (IQR 0.05)** (50,000 rows) | **10.9 s (IQR 1.33)** (500,000 rows) |
-| Recovery floor: CLI start-up (`guardian status`) | 1.21 s (IQR 0.05) | 1.26 s (IQR 0.05) | 1.26 s (IQR 0.10) |
-| Shadow cost: one block in shadow vs. none | **+5.7%** (+0.05 s) | **+12.1%** (+0.52 s) | **+6.3%** (+2.92 s) |
+| Bare run, no Guardian (a) | 0.34 s (IQR 0.10) | 2.91 s (IQR 0.49) | 27.9 s (IQR 3.81) |
+| Guardian core only (b): added over (a) | **+82.8%** (0.61 s) | **+19.1%** (3.47 s) | **+13.3%** (31.6 s) |
+| + provenance (c): added over (a) | **+102.8%** (0.68 s) | **+25.2%** (3.65 s) | **+33.2%** (37.2 s) |
+| + observability exporters (d): added over (a) | **+115.3%** (0.72 s) | **+25.4%** (3.65 s) | **+23.9%** (34.6 s) |
+| Throughput, clean run | 8,680 rows/s (IQR 991) | 23,159 rows/s (IQR 1,405) | 26,659 rows/s (IQR 585) |
+| Throughput, fallback-protected block crashed | 9,361 rows/s (IQR 1,071), **108%** of clean | 23,509 rows/s (IQR 920), **102%** of clean | 27,532 rows/s (IQR 1,913), **103%** of clean |
+| Throughput, unprotected block crashed | 10,845 rows/s (IQR 691), **125%** of clean | 24,497 rows/s (IQR 2,816), **106%** of clean | 30,927 rows/s (IQR 298), **116%** of clean |
+| Recovery, 1% of rows quarantined | **1.26 s (IQR 0.08)** (100 rows) | **1.25 s (IQR 0.14)** (1,000 rows) | **1.74 s (IQR 0.05)** (10,000 rows) |
+| Recovery, 10% of rows quarantined | **1.33 s (IQR 0.20)** (1,000 rows) | **1.24 s (IQR 0.09)** (10,000 rows) | **2.37 s (IQR 0.05)** (100,000 rows) |
+| Recovery, 50% of rows quarantined | **1.26 s (IQR 0.24)** (5,000 rows) | **1.54 s (IQR 0.17)** (50,000 rows) | **5.55 s (IQR 0.13)** (500,000 rows) |
+| Recovery floor: CLI start-up (`guardian status`) | 1.49 s (IQR 0.11) | 1.27 s (IQR 0.12) | 1.36 s (IQR 0.11) |
+| Shadow cost: one block in shadow vs. none | **+6.7%** (+0.07 s) | **+9.8%** (+0.39 s) | **+11.1%** (+5.24 s) |
 <!-- bench-results:end -->
 
 **What the rows measure** (every block is chosen by DAG role, never by name):
@@ -1493,11 +1576,13 @@ Measured 2026-12-24 at commit `fe524196e0` on Intel(R) Xeon(R) Processor @ 2.10G
 - **Shadow cost** is one run with a block's candidate version in shadow vs. the same run
   with no shadow.
 
-**How to read them:** the machine is a shared cloud VM, so repeats of the 1M-row runs vary
-by several percent. (b), (c) and (d) differ by less than that, so take them as one figure
-at that size: adding provenance cannot make a run faster, whatever the medians say. The
-same goes for the outage runs that come out faster than the clean one, although those
-also do a little less work, because the crashed block writes nothing.
+**How to read them:** the machine is a shared cloud VM and its speed changes from minute to
+minute. At 1M rows the five repeats of the bare run, which has no Guardian in it, took
+between 26.6 and 46.2 s. (b), (c) and (d) differ by less than that, so take them as one
+figure at that size, roughly 13 to 33% here, and don't read an order into them. Recovery
+repeats much better: the slowest repeat was at most 18% above the fastest. An outage run
+can come out faster than the clean one because it does less work (the crashed block writes
+nothing), so a figure above 100% doesn't mean that an outage helps.
 
 `uv run python bench/run_bench.py --quick` (10k rows, 2 repeats, about 2 minutes) is a
 sanity check. It writes `bench/results-quick.*`, which is not committed, and
@@ -1580,7 +1665,8 @@ guardian/
 observability/  docker-compose with Marquez, Tempo and Grafana for local viewing
 bench/
   run_bench.py  overhead / throughput / recovery / shadow benchmarks -> results.json, results.md
-  update_readme.py  README Results and agent-eval tables <- results.json, agent_eval.json
+  run_failures.py  failure test: every step broken in every way -> failures.json, failures.md
+  update_readme.py  README tables <- failures.json, results.json, agent_eval.json
   agent_eval.json / agent_eval.md  written by `guardian eval diagnose|propose --real` (manual)
   test_timings_before.md / test_timings_after.md  test suite profiling (Phase 13)
 tests/
@@ -1592,5 +1678,5 @@ tests/
   agent/       evidence, diagnosis validation and clients, eval (FakeClient only)
   observability/  OpenLineage and OpenTelemetry exporters (in-memory exporters)
   scenarios/   fault-injection suite, parametrized over DAG roles and both runners
-  bench/       smoke test for the benchmark script (slow)
+  bench/       the benchmark and failure-test scripts (their full runs are slow)
 ```

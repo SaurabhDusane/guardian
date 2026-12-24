@@ -123,6 +123,30 @@ def test_mark_replayed_counts_every_record_of_a_large_replay(store) -> None:
     assert store.count(status=QuarantineStatus.REPLAYED) == held
 
 
+def test_load_frame_matches_the_records(store) -> None:
+    """Payloads are parsed all at once; the rows must be what each record holds."""
+    rows = pd.DataFrame(
+        {"id": [1, 2, 3], "text": ['a "quoted", {x} [y]', "é\n,", None], "n": [0.1, None, 1e300]}
+    )
+    store.add(entries_from_frame("b1", "r1", rows, "rule", "why"))
+    store.add(entries_from_frame("b2", "r1", rows, "rule", "why"))
+    records = store.list(block="b1")
+    ids, loaded = store.load_frame("b1")
+    assert ids == [r.id for r in records]
+    pd.testing.assert_frame_equal(loaded, pd.DataFrame([r.payload() for r in records]))
+    ids, loaded = store.load_frame("missing")
+    assert ids == [] and loaded.empty
+
+
+def test_run_ids_are_the_distinct_runs_of_the_given_records(store, bad_rows) -> None:
+    r2 = store.add(entries_from_frame("b1", "r2", bad_rows, "rule", "why"))
+    r1 = store.add(entries_from_frame("b1", "r1", bad_rows, "rule", "why"))
+    store.add(entries_from_frame("b1", "r3", bad_rows, "rule", "why"))
+    assert store.run_ids([*r2, *r1]) == ["r1", "r2"]
+    assert store.run_ids(r2[:1]) == ["r2"]
+    assert store.run_ids([]) == []
+
+
 def test_persists_across_instances(tmp_path, bad_rows) -> None:
     DuckDBQuarantineStore(tmp_path).add(entries_from_frame("b1", "r1", bad_rows, "r", "w"))
     assert DuckDBQuarantineStore(tmp_path).count(block="b1") == 2

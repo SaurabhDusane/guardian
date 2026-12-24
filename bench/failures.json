@@ -1,0 +1,4169 @@
+{
+ "meta": {
+  "rows": 10000,
+  "days": 3,
+  "history_days": 5,
+  "steps": [
+   "b1_ingest",
+   "b2_parse",
+   "b3_standardize",
+   "b4_clean",
+   "b5_normalize",
+   "b6_enrich",
+   "b7_customers",
+   "b8_aggregate"
+  ],
+  "steps_with_drift_check": [
+   "b1_ingest",
+   "b5_normalize",
+   "b6_enrich",
+   "b7_customers",
+   "b8_aggregate"
+  ],
+  "failures": {
+   "crash": "The step crashes",
+   "bad_rows_5": "5% of rows garbled",
+   "bad_rows_50": "Half the rows garbled",
+   "renamed": "A column is renamed",
+   "missing_5": "5% of one column's values go missing",
+   "code_bug": "A code bug spoils 5% of rows",
+   "skew": "Values are valid but skewed",
+   "two_percent": "Every amount is 2% too high"
+  },
+  "outcomes": {
+   "correct": "Today's numbers, all correct",
+   "partial": "Today's numbers, some rows or detail missing, flagged",
+   "yesterday": "Yesterday's numbers, flagged",
+   "wrong_flagged": "Wrong numbers, but flagged",
+   "wrong_silent": "Wrong numbers, nothing flagged"
+  },
+  "setups": {
+   "none": "No checks",
+   "stop": "Checks that stop the run",
+   "guardian": "Guardian"
+  },
+  "git_commit": "856d7eab89ce46aea2c5f90374391733be079813",
+  "git_dirty": false,
+  "started": "2026-12-24T05:44:53+00:00",
+  "quick": false
+ },
+ "ordinary_days": {
+  "days": 30,
+  "days_with_an_alarm": 0
+ },
+ "cases": [
+  {
+   "day": 0,
+   "step": "b1_ingest",
+   "failure": "crash",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b1_ingest",
+     "outcome": "ROLLBACK",
+     "held": 0
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b1_ingest",
+   "failure": "bad_rows_5",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b1_ingest",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b1_ingest",
+   "failure": "bad_rows_50",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b1_ingest",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b1_ingest",
+   "failure": "renamed",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b1_ingest",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b1_ingest",
+   "failure": "missing_5",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b1_ingest",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b1_ingest",
+   "failure": "code_bug",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b1_ingest",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "correct",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b1_ingest",
+   "failure": "skew",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b1_ingest",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b2_parse",
+   "failure": "crash",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b2_parse",
+     "outcome": "ROLLBACK",
+     "held": 0
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b2_parse",
+   "failure": "bad_rows_5",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b2_parse",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b2_parse",
+   "failure": "bad_rows_50",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b2_parse",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b2_parse",
+   "failure": "renamed",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b2_parse",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b2_parse",
+   "failure": "missing_5",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b2_parse",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b2_parse",
+   "failure": "code_bug",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b2_parse",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b2_parse",
+   "failure": "skew",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b5_normalize",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b2_parse",
+   "failure": "two_percent",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "wrong_flagged"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b3_standardize",
+   "failure": "crash",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b3_standardize",
+     "outcome": "ROLLBACK",
+     "held": 0
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b3_standardize",
+   "failure": "bad_rows_5",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b3_standardize",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b3_standardize",
+   "failure": "bad_rows_50",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b3_standardize",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b3_standardize",
+   "failure": "renamed",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b4_clean",
+     "outcome": "ROLLBACK",
+     "held": 0
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b3_standardize",
+   "failure": "missing_5",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b4_clean",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b3_standardize",
+   "failure": "code_bug",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b3_standardize",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b3_standardize",
+   "failure": "skew",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b5_normalize",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b3_standardize",
+   "failure": "two_percent",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "wrong_flagged"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b4_clean",
+   "failure": "crash",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b4_clean",
+     "outcome": "ROLLBACK",
+     "held": 0
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b4_clean",
+   "failure": "bad_rows_5",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b4_clean",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b4_clean",
+   "failure": "bad_rows_50",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b4_clean",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b4_clean",
+   "failure": "renamed",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "correct",
+    "stop": "correct",
+    "guardian": "correct"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b4_clean",
+   "failure": "missing_5",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "correct",
+    "stop": "correct",
+    "guardian": "correct"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b4_clean",
+   "failure": "code_bug",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b4_clean",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b4_clean",
+   "failure": "skew",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b5_normalize",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b4_clean",
+   "failure": "two_percent",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "wrong_flagged"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b5_normalize",
+   "failure": "crash",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b5_normalize",
+     "outcome": "ROLLBACK",
+     "held": 0
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b5_normalize",
+   "failure": "bad_rows_5",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b5_normalize",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b5_normalize",
+   "failure": "bad_rows_50",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b5_normalize",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b5_normalize",
+   "failure": "renamed",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b5_normalize",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b5_normalize",
+   "failure": "missing_5",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b5_normalize",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b5_normalize",
+   "failure": "code_bug",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b5_normalize",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b5_normalize",
+   "failure": "skew",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b5_normalize",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b5_normalize",
+   "failure": "two_percent",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "wrong_flagged"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b6_enrich",
+   "failure": "crash",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b6_enrich",
+     "outcome": "ROLLBACK",
+     "held": 0
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b6_enrich",
+   "failure": "bad_rows_5",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b6_enrich",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b6_enrich",
+   "failure": "bad_rows_50",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b6_enrich",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b6_enrich",
+   "failure": "renamed",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b6_enrich",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b6_enrich",
+   "failure": "missing_5",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b6_enrich",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b6_enrich",
+   "failure": "code_bug",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b6_enrich",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b6_enrich",
+   "failure": "skew",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b6_enrich",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b6_enrich",
+   "failure": "two_percent",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "wrong_flagged"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b7_customers",
+   "failure": "crash",
+   "tables": [
+    "b7_customers"
+   ],
+   "reported_by": [
+    {
+     "step": "b7_customers",
+     "outcome": "ROLLBACK",
+     "held": 0
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b7_customers",
+   "failure": "bad_rows_5",
+   "tables": [
+    "b7_customers"
+   ],
+   "reported_by": [
+    {
+     "step": "b7_customers",
+     "outcome": "PASS",
+     "held": 6
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b7_customers",
+   "failure": "bad_rows_50",
+   "tables": [
+    "b7_customers"
+   ],
+   "reported_by": [
+    {
+     "step": "b7_customers",
+     "outcome": "ROLLBACK",
+     "held": 119
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b7_customers",
+   "failure": "renamed",
+   "tables": [
+    "b7_customers"
+   ],
+   "reported_by": [
+    {
+     "step": "b7_customers",
+     "outcome": "ROLLBACK",
+     "held": 119
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b7_customers",
+   "failure": "missing_5",
+   "tables": [
+    "b7_customers"
+   ],
+   "reported_by": [
+    {
+     "step": "b7_customers",
+     "outcome": "PASS",
+     "held": 6
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b7_customers",
+   "failure": "code_bug",
+   "tables": [
+    "b7_customers"
+   ],
+   "reported_by": [
+    {
+     "step": "b7_customers",
+     "outcome": "PASS",
+     "held": 6
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b7_customers",
+   "failure": "skew",
+   "tables": [
+    "b7_customers"
+   ],
+   "reported_by": [
+    {
+     "step": "b7_customers",
+     "outcome": "ROLLBACK",
+     "held": 119
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b7_customers",
+   "failure": "two_percent",
+   "tables": [
+    "b7_customers"
+   ],
+   "reported_by": [],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "wrong_silent"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b8_aggregate",
+   "failure": "crash",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b8_aggregate",
+     "outcome": "ROLLBACK",
+     "held": 0
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b8_aggregate",
+   "failure": "bad_rows_5",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b8_aggregate",
+     "outcome": "ROLLBACK",
+     "held": 304
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b8_aggregate",
+   "failure": "bad_rows_50",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b8_aggregate",
+     "outcome": "ROLLBACK",
+     "held": 304
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b8_aggregate",
+   "failure": "renamed",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b8_aggregate",
+     "outcome": "ROLLBACK",
+     "held": 304
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b8_aggregate",
+   "failure": "missing_5",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b8_aggregate",
+     "outcome": "ROLLBACK",
+     "held": 304
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b8_aggregate",
+   "failure": "code_bug",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b8_aggregate",
+     "outcome": "ROLLBACK",
+     "held": 304
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b8_aggregate",
+   "failure": "skew",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b8_aggregate",
+     "outcome": "ROLLBACK",
+     "held": 304
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 0,
+   "step": "b8_aggregate",
+   "failure": "two_percent",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "wrong_silent"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b1_ingest",
+   "failure": "crash",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b1_ingest",
+     "outcome": "ROLLBACK",
+     "held": 0
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b1_ingest",
+   "failure": "bad_rows_5",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b1_ingest",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b1_ingest",
+   "failure": "bad_rows_50",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b1_ingest",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b1_ingest",
+   "failure": "renamed",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b1_ingest",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b1_ingest",
+   "failure": "missing_5",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b1_ingest",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b1_ingest",
+   "failure": "code_bug",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b1_ingest",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "correct",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b1_ingest",
+   "failure": "skew",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b1_ingest",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b2_parse",
+   "failure": "crash",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b2_parse",
+     "outcome": "ROLLBACK",
+     "held": 0
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b2_parse",
+   "failure": "bad_rows_5",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b2_parse",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b2_parse",
+   "failure": "bad_rows_50",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b2_parse",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b2_parse",
+   "failure": "renamed",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b2_parse",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b2_parse",
+   "failure": "missing_5",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b2_parse",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b2_parse",
+   "failure": "code_bug",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b2_parse",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b2_parse",
+   "failure": "skew",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b5_normalize",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b2_parse",
+   "failure": "two_percent",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "wrong_silent"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b3_standardize",
+   "failure": "crash",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b3_standardize",
+     "outcome": "ROLLBACK",
+     "held": 0
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b3_standardize",
+   "failure": "bad_rows_5",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b3_standardize",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b3_standardize",
+   "failure": "bad_rows_50",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b3_standardize",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b3_standardize",
+   "failure": "renamed",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b4_clean",
+     "outcome": "ROLLBACK",
+     "held": 0
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b3_standardize",
+   "failure": "missing_5",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b4_clean",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b3_standardize",
+   "failure": "code_bug",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b3_standardize",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b3_standardize",
+   "failure": "skew",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b5_normalize",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b3_standardize",
+   "failure": "two_percent",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "wrong_silent"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b4_clean",
+   "failure": "crash",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b4_clean",
+     "outcome": "ROLLBACK",
+     "held": 0
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b4_clean",
+   "failure": "bad_rows_5",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b4_clean",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b4_clean",
+   "failure": "bad_rows_50",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b4_clean",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b4_clean",
+   "failure": "renamed",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "correct",
+    "stop": "correct",
+    "guardian": "correct"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b4_clean",
+   "failure": "missing_5",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "correct",
+    "stop": "correct",
+    "guardian": "correct"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b4_clean",
+   "failure": "code_bug",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b4_clean",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b4_clean",
+   "failure": "skew",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b5_normalize",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b4_clean",
+   "failure": "two_percent",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "wrong_silent"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b5_normalize",
+   "failure": "crash",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b5_normalize",
+     "outcome": "ROLLBACK",
+     "held": 0
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b5_normalize",
+   "failure": "bad_rows_5",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b5_normalize",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b5_normalize",
+   "failure": "bad_rows_50",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b5_normalize",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b5_normalize",
+   "failure": "renamed",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b5_normalize",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b5_normalize",
+   "failure": "missing_5",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b5_normalize",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b5_normalize",
+   "failure": "code_bug",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b5_normalize",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b5_normalize",
+   "failure": "skew",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b5_normalize",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b5_normalize",
+   "failure": "two_percent",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "wrong_silent"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b6_enrich",
+   "failure": "crash",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b6_enrich",
+     "outcome": "ROLLBACK",
+     "held": 0
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b6_enrich",
+   "failure": "bad_rows_5",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b6_enrich",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b6_enrich",
+   "failure": "bad_rows_50",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b6_enrich",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b6_enrich",
+   "failure": "renamed",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b6_enrich",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b6_enrich",
+   "failure": "missing_5",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b6_enrich",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b6_enrich",
+   "failure": "code_bug",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b6_enrich",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b6_enrich",
+   "failure": "skew",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b6_enrich",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b6_enrich",
+   "failure": "two_percent",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "wrong_silent"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b7_customers",
+   "failure": "crash",
+   "tables": [
+    "b7_customers"
+   ],
+   "reported_by": [
+    {
+     "step": "b7_customers",
+     "outcome": "ROLLBACK",
+     "held": 0
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b7_customers",
+   "failure": "bad_rows_5",
+   "tables": [
+    "b7_customers"
+   ],
+   "reported_by": [
+    {
+     "step": "b7_customers",
+     "outcome": "PASS",
+     "held": 6
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b7_customers",
+   "failure": "bad_rows_50",
+   "tables": [
+    "b7_customers"
+   ],
+   "reported_by": [
+    {
+     "step": "b7_customers",
+     "outcome": "ROLLBACK",
+     "held": 119
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b7_customers",
+   "failure": "renamed",
+   "tables": [
+    "b7_customers"
+   ],
+   "reported_by": [
+    {
+     "step": "b7_customers",
+     "outcome": "ROLLBACK",
+     "held": 119
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b7_customers",
+   "failure": "missing_5",
+   "tables": [
+    "b7_customers"
+   ],
+   "reported_by": [
+    {
+     "step": "b7_customers",
+     "outcome": "PASS",
+     "held": 6
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b7_customers",
+   "failure": "code_bug",
+   "tables": [
+    "b7_customers"
+   ],
+   "reported_by": [
+    {
+     "step": "b7_customers",
+     "outcome": "PASS",
+     "held": 6
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b7_customers",
+   "failure": "skew",
+   "tables": [
+    "b7_customers"
+   ],
+   "reported_by": [
+    {
+     "step": "b7_customers",
+     "outcome": "ROLLBACK",
+     "held": 119
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b7_customers",
+   "failure": "two_percent",
+   "tables": [
+    "b7_customers"
+   ],
+   "reported_by": [],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "wrong_silent"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b8_aggregate",
+   "failure": "crash",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b8_aggregate",
+     "outcome": "ROLLBACK",
+     "held": 0
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b8_aggregate",
+   "failure": "bad_rows_5",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b8_aggregate",
+     "outcome": "ROLLBACK",
+     "held": 313
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b8_aggregate",
+   "failure": "bad_rows_50",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b8_aggregate",
+     "outcome": "ROLLBACK",
+     "held": 313
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b8_aggregate",
+   "failure": "renamed",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b8_aggregate",
+     "outcome": "ROLLBACK",
+     "held": 313
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b8_aggregate",
+   "failure": "missing_5",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b8_aggregate",
+     "outcome": "ROLLBACK",
+     "held": 313
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b8_aggregate",
+   "failure": "code_bug",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b8_aggregate",
+     "outcome": "ROLLBACK",
+     "held": 313
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b8_aggregate",
+   "failure": "skew",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b8_aggregate",
+     "outcome": "ROLLBACK",
+     "held": 313
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 1,
+   "step": "b8_aggregate",
+   "failure": "two_percent",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "wrong_silent"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b1_ingest",
+   "failure": "crash",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b1_ingest",
+     "outcome": "ROLLBACK",
+     "held": 0
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b1_ingest",
+   "failure": "bad_rows_5",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b1_ingest",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b1_ingest",
+   "failure": "bad_rows_50",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b1_ingest",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b1_ingest",
+   "failure": "renamed",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b1_ingest",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b1_ingest",
+   "failure": "missing_5",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b1_ingest",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b1_ingest",
+   "failure": "code_bug",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b1_ingest",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "correct",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b1_ingest",
+   "failure": "skew",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b1_ingest",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b2_parse",
+   "failure": "crash",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b2_parse",
+     "outcome": "ROLLBACK",
+     "held": 0
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b2_parse",
+   "failure": "bad_rows_5",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b2_parse",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b2_parse",
+   "failure": "bad_rows_50",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b2_parse",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b2_parse",
+   "failure": "renamed",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b2_parse",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b2_parse",
+   "failure": "missing_5",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b2_parse",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b2_parse",
+   "failure": "code_bug",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b2_parse",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b2_parse",
+   "failure": "skew",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b5_normalize",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b2_parse",
+   "failure": "two_percent",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "wrong_silent"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b3_standardize",
+   "failure": "crash",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b3_standardize",
+     "outcome": "ROLLBACK",
+     "held": 0
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b3_standardize",
+   "failure": "bad_rows_5",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b3_standardize",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b3_standardize",
+   "failure": "bad_rows_50",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b3_standardize",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b3_standardize",
+   "failure": "renamed",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b4_clean",
+     "outcome": "ROLLBACK",
+     "held": 0
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b3_standardize",
+   "failure": "missing_5",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b4_clean",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b3_standardize",
+   "failure": "code_bug",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b3_standardize",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b3_standardize",
+   "failure": "skew",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b5_normalize",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b3_standardize",
+   "failure": "two_percent",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "wrong_silent"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b4_clean",
+   "failure": "crash",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b4_clean",
+     "outcome": "ROLLBACK",
+     "held": 0
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b4_clean",
+   "failure": "bad_rows_5",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b4_clean",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b4_clean",
+   "failure": "bad_rows_50",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b4_clean",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b4_clean",
+   "failure": "renamed",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "correct",
+    "stop": "correct",
+    "guardian": "correct"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b4_clean",
+   "failure": "missing_5",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "correct",
+    "stop": "correct",
+    "guardian": "correct"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b4_clean",
+   "failure": "code_bug",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b4_clean",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b4_clean",
+   "failure": "skew",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b5_normalize",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b4_clean",
+   "failure": "two_percent",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "wrong_silent"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b5_normalize",
+   "failure": "crash",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b5_normalize",
+     "outcome": "ROLLBACK",
+     "held": 0
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b5_normalize",
+   "failure": "bad_rows_5",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b5_normalize",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b5_normalize",
+   "failure": "bad_rows_50",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b5_normalize",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b5_normalize",
+   "failure": "renamed",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b5_normalize",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b5_normalize",
+   "failure": "missing_5",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b5_normalize",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b5_normalize",
+   "failure": "code_bug",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b5_normalize",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b5_normalize",
+   "failure": "skew",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b5_normalize",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b5_normalize",
+   "failure": "two_percent",
+   "tables": [
+    "b7_customers",
+    "b8_aggregate"
+   ],
+   "reported_by": [],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "wrong_silent"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b6_enrich",
+   "failure": "crash",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b6_enrich",
+     "outcome": "ROLLBACK",
+     "held": 0
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b6_enrich",
+   "failure": "bad_rows_5",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b6_enrich",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b6_enrich",
+   "failure": "bad_rows_50",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b6_enrich",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b6_enrich",
+   "failure": "renamed",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b6_enrich",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b6_enrich",
+   "failure": "missing_5",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b6_enrich",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b6_enrich",
+   "failure": "code_bug",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b6_enrich",
+     "outcome": "PASS",
+     "held": 500
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b6_enrich",
+   "failure": "skew",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b6_enrich",
+     "outcome": "ROLLBACK",
+     "held": 10000
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b6_enrich",
+   "failure": "two_percent",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "wrong_silent"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b7_customers",
+   "failure": "crash",
+   "tables": [
+    "b7_customers"
+   ],
+   "reported_by": [
+    {
+     "step": "b7_customers",
+     "outcome": "ROLLBACK",
+     "held": 0
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b7_customers",
+   "failure": "bad_rows_5",
+   "tables": [
+    "b7_customers"
+   ],
+   "reported_by": [
+    {
+     "step": "b7_customers",
+     "outcome": "PASS",
+     "held": 6
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b7_customers",
+   "failure": "bad_rows_50",
+   "tables": [
+    "b7_customers"
+   ],
+   "reported_by": [
+    {
+     "step": "b7_customers",
+     "outcome": "ROLLBACK",
+     "held": 119
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b7_customers",
+   "failure": "renamed",
+   "tables": [
+    "b7_customers"
+   ],
+   "reported_by": [
+    {
+     "step": "b7_customers",
+     "outcome": "ROLLBACK",
+     "held": 119
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b7_customers",
+   "failure": "missing_5",
+   "tables": [
+    "b7_customers"
+   ],
+   "reported_by": [
+    {
+     "step": "b7_customers",
+     "outcome": "PASS",
+     "held": 6
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b7_customers",
+   "failure": "code_bug",
+   "tables": [
+    "b7_customers"
+   ],
+   "reported_by": [
+    {
+     "step": "b7_customers",
+     "outcome": "PASS",
+     "held": 6
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "partial"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b7_customers",
+   "failure": "skew",
+   "tables": [
+    "b7_customers"
+   ],
+   "reported_by": [
+    {
+     "step": "b7_customers",
+     "outcome": "ROLLBACK",
+     "held": 119
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b7_customers",
+   "failure": "two_percent",
+   "tables": [
+    "b7_customers"
+   ],
+   "reported_by": [],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "wrong_silent"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b8_aggregate",
+   "failure": "crash",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b8_aggregate",
+     "outcome": "ROLLBACK",
+     "held": 0
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "yesterday",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b8_aggregate",
+   "failure": "bad_rows_5",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b8_aggregate",
+     "outcome": "ROLLBACK",
+     "held": 302
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b8_aggregate",
+   "failure": "bad_rows_50",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b8_aggregate",
+     "outcome": "ROLLBACK",
+     "held": 302
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b8_aggregate",
+   "failure": "renamed",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b8_aggregate",
+     "outcome": "ROLLBACK",
+     "held": 302
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b8_aggregate",
+   "failure": "missing_5",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b8_aggregate",
+     "outcome": "ROLLBACK",
+     "held": 302
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b8_aggregate",
+   "failure": "code_bug",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b8_aggregate",
+     "outcome": "ROLLBACK",
+     "held": 302
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "yesterday",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b8_aggregate",
+   "failure": "skew",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [
+    {
+     "step": "b8_aggregate",
+     "outcome": "ROLLBACK",
+     "held": 302
+    }
+   ],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "yesterday"
+   }
+  },
+  {
+   "day": 2,
+   "step": "b8_aggregate",
+   "failure": "two_percent",
+   "tables": [
+    "b8_aggregate"
+   ],
+   "reported_by": [],
+   "rows_unaccounted": 0,
+   "correct_after_fix": true,
+   "outcomes": {
+    "none": "wrong_silent",
+    "stop": "wrong_silent",
+    "guardian": "wrong_silent"
+   }
+  }
+ ]
+}
