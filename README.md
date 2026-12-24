@@ -1540,22 +1540,22 @@ details (IQRs, every sample, machine specs, the blocks used and the methodology)
 [`bench/results.md`](bench/results.md).
 
 <!-- bench-results:start -->
-Measured 2026-12-24 at commit `fe524196e0` on Intel(R) Xeon(R) Processor @ 2.10GHz (4 cores / 4 threads, 15.7 GiB RAM), Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39, CPython 3.13.18. Median of 5 repeats after 1 warm-up, fresh storage root per repeat; IQR = interquartile range.
+Measured 2026-12-24 at commit `63d9b59420` on Intel(R) Xeon(R) Processor @ 2.10GHz (4 cores / 4 threads, 15.7 GiB RAM), Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39, CPython 3.13.18. Median of 5 repeats after 1 warm-up, fresh storage root per repeat; IQR = interquartile range.
 
 | Measurement | 10k rows | 100k rows | 1M rows |
 |---|---:|---:|---:|
-| Bare run, no Guardian (a) | 0.31 s (IQR 0.01) | 2.58 s (IQR 0.04) | 26.6 s (IQR 1.97) |
-| Guardian core only (b): added over (a) | **+65.9%** (0.52 s) | **+31.9%** (3.41 s) | **+23.6%** (32.9 s) |
-| + provenance (c): added over (a) | **+92.9%** (0.61 s) | **+29.6%** (3.35 s) | **+15.0%** (30.6 s) |
-| + observability exporters (d): added over (a) | **+87.9%** (0.59 s) | **+31.6%** (3.40 s) | **+21.7%** (32.4 s) |
-| Throughput, clean run | 11,750 rows/s (IQR 140) | 24,540 rows/s (IQR 2,815) | 26,894 rows/s (IQR 1,100) |
-| Throughput, fallback-protected block crashed | 12,021 rows/s (IQR 155), **102%** of clean | 25,084 rows/s (IQR 1,372), **102%** of clean | 28,235 rows/s (IQR 1,458), **105%** of clean |
-| Throughput, unprotected block crashed | 13,001 rows/s (IQR 90.2), **111%** of clean | 25,996 rows/s (IQR 1,452), **106%** of clean | 29,149 rows/s (IQR 2,294), **108%** of clean |
-| Recovery, 1% of rows quarantined | **1.10 s (IQR 0.06)** (100 rows) | **1.20 s (IQR 0.04)** (1,000 rows) | **1.80 s (IQR 0.04)** (10,000 rows) |
-| Recovery, 10% of rows quarantined | **1.11 s (IQR 0.03)** (1,000 rows) | **1.31 s (IQR 0.05)** (10,000 rows) | **3.60 s (IQR 1.26)** (100,000 rows) |
-| Recovery, 50% of rows quarantined | **1.16 s (IQR 0.06)** (5,000 rows) | **2.11 s (IQR 0.05)** (50,000 rows) | **10.9 s (IQR 1.33)** (500,000 rows) |
-| Recovery floor: CLI start-up (`guardian status`) | 1.21 s (IQR 0.05) | 1.26 s (IQR 0.05) | 1.26 s (IQR 0.10) |
-| Shadow cost: one block in shadow vs. none | **+5.7%** (+0.05 s) | **+12.1%** (+0.52 s) | **+6.3%** (+2.92 s) |
+| Bare run, no Guardian (a) | 0.34 s (IQR 0.10) | 2.91 s (IQR 0.49) | 27.9 s (IQR 3.81) |
+| Guardian core only (b): added over (a) | **+82.8%** (0.61 s) | **+19.1%** (3.47 s) | **+13.3%** (31.6 s) |
+| + provenance (c): added over (a) | **+102.8%** (0.68 s) | **+25.2%** (3.65 s) | **+33.2%** (37.2 s) |
+| + observability exporters (d): added over (a) | **+115.3%** (0.72 s) | **+25.4%** (3.65 s) | **+23.9%** (34.6 s) |
+| Throughput, clean run | 8,680 rows/s (IQR 991) | 23,159 rows/s (IQR 1,405) | 26,659 rows/s (IQR 585) |
+| Throughput, fallback-protected block crashed | 9,361 rows/s (IQR 1,071), **108%** of clean | 23,509 rows/s (IQR 920), **102%** of clean | 27,532 rows/s (IQR 1,913), **103%** of clean |
+| Throughput, unprotected block crashed | 10,845 rows/s (IQR 691), **125%** of clean | 24,497 rows/s (IQR 2,816), **106%** of clean | 30,927 rows/s (IQR 298), **116%** of clean |
+| Recovery, 1% of rows quarantined | **1.26 s (IQR 0.08)** (100 rows) | **1.25 s (IQR 0.14)** (1,000 rows) | **1.74 s (IQR 0.05)** (10,000 rows) |
+| Recovery, 10% of rows quarantined | **1.33 s (IQR 0.20)** (1,000 rows) | **1.24 s (IQR 0.09)** (10,000 rows) | **2.37 s (IQR 0.05)** (100,000 rows) |
+| Recovery, 50% of rows quarantined | **1.26 s (IQR 0.24)** (5,000 rows) | **1.54 s (IQR 0.17)** (50,000 rows) | **5.55 s (IQR 0.13)** (500,000 rows) |
+| Recovery floor: CLI start-up (`guardian status`) | 1.49 s (IQR 0.11) | 1.27 s (IQR 0.12) | 1.36 s (IQR 0.11) |
+| Shadow cost: one block in shadow vs. none | **+6.7%** (+0.07 s) | **+9.8%** (+0.39 s) | **+11.1%** (+5.24 s) |
 <!-- bench-results:end -->
 
 **What the rows measure** (every block is chosen by DAG role, never by name):
@@ -1576,11 +1576,13 @@ Measured 2026-12-24 at commit `fe524196e0` on Intel(R) Xeon(R) Processor @ 2.10G
 - **Shadow cost** is one run with a block's candidate version in shadow vs. the same run
   with no shadow.
 
-**How to read them:** the machine is a shared cloud VM, so repeats of the 1M-row runs vary
-by several percent. (b), (c) and (d) differ by less than that, so take them as one figure
-at that size: adding provenance cannot make a run faster, whatever the medians say. The
-same goes for the outage runs that come out faster than the clean one, although those
-also do a little less work, because the crashed block writes nothing.
+**How to read them:** the machine is a shared cloud VM and its speed changes from minute to
+minute. At 1M rows the five repeats of the bare run, which has no Guardian in it, took
+between 26.6 and 46.2 s. (b), (c) and (d) differ by less than that, so take them as one
+figure at that size, roughly 13 to 33% here, and don't read an order into them. Recovery
+repeats much better: the slowest repeat was at most 18% above the fastest. An outage run
+can come out faster than the clean one because it does less work (the crashed block writes
+nothing), so a figure above 100% doesn't mean that an outage helps.
 
 `uv run python bench/run_bench.py --quick` (10k rows, 2 repeats, about 2 minutes) is a
 sanity check. It writes `bench/results-quick.*`, which is not committed, and
