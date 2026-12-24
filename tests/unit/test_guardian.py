@@ -269,6 +269,15 @@ def test_replay_scans_the_held_ids_a_fixed_number_of_times(tmp_path, monkeypatch
     assert Ids.scans < 5
 
 
+def test_replay_does_not_load_full_records(tmp_path, monkeypatch) -> None:
+    """One QuarantineRecord per held row, twice, was most of a large replay's time."""
+    with Guardian(make_spec(threshold=1.0), tmp_path, registry=REGISTRY) as g:
+        g.on_output("b1", "r1", frame([-1.0] * 5))
+        monkeypatch.setattr(g.quarantine, "list", lambda *a, **k: pytest.fail("loaded records"))
+        g.registry["identity"] = REGISTRY["fix_amount"]
+        assert g.replay("b1").replayed == 5
+
+
 def test_replay_partial(tmp_path) -> None:
     def fix_some(df: pd.DataFrame) -> pd.DataFrame:
         out = df.copy()

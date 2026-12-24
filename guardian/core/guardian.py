@@ -823,7 +823,7 @@ class Guardian:
         recovered = result.good[result.good.index.isin(passing)].sort_index()
         if base is not None:
             recovered = restore_dtypes(recovered, dict(base.dtypes))
-        replay_provenance = self._replay_provenance(block, run_id, version, base_ref, ids, passing)
+        replay_provenance = self._replay_provenance(block, run_id, version, base_ref, passing)
         if spec.annotate_quality:
             recovered = recovered.assign(**{QUALITY_COL: replay_provenance.quality.value})
 
@@ -882,15 +882,11 @@ class Guardian:
         run_id: str,
         version: str | None,
         base_ref: DataRef | None,
-        ids: list[int],
         passing: list[Any],
     ) -> Provenance:
         """A replay's quality is the worst of its base snapshot and the runs its
         recovered records came from."""
-        replayed_ids = set(passing) & set(ids)
-        source_runs = sorted(
-            {r.run_id for r in self.quarantine.list(block=block) if r.id in replayed_ids}
-        )
+        source_runs = self.quarantine.run_ids(passing)
         qualities = [self._output_quality(block, r) for r in source_runs]
         if base_ref is not None:
             qualities.append(self.snapshot_quality(base_ref.block, base_ref.run_id))

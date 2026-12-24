@@ -106,7 +106,7 @@ class PanderaValidator:
             # errors on an uncoercible value) disappear once those rows are removed.
 
         bad_positions = sorted(failures)
-        good = coerced.copy()
+        good = coerced.copy(deep=False)  # pandera already returned a new frame
         good.index = df.index[good.index.to_numpy()]
         rules, reasons = [], []
         for pos in bad_positions:
