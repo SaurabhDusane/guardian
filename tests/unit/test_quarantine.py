@@ -109,6 +109,20 @@ def test_mark_replayed_never_deletes(store, bad_rows) -> None:
     assert store.mark_replayed([], replay_run_id="replay-3") == 0
 
 
+def test_mark_replayed_counts_every_record_of_a_large_replay(store) -> None:
+    """Just past one DuckDB row group (122,880 rows), where RETURNING drops rows."""
+    held = 122_881
+    with store._connect() as con:  # plain SQL: adding this many entries takes seconds
+        con.execute(
+            "INSERT INTO quarantine (block, run_id, rule_name, reason, ts, status, payload_json) "
+            "SELECT 'b1', 'r1', 'rule', 'why', now()::TIMESTAMP, 'QUARANTINED', '{}' FROM range(?)",
+            [held],
+        )
+        ids = [r[0] for r in con.execute("SELECT id FROM quarantine").fetchall()]
+    assert store.mark_replayed(ids, replay_run_id="replay-1") == held
+    assert store.count(status=QuarantineStatus.REPLAYED) == held
+
+
 def test_persists_across_instances(tmp_path, bad_rows) -> None:
     DuckDBQuarantineStore(tmp_path).add(entries_from_frame("b1", "r1", bad_rows, "r", "w"))
     assert DuckDBQuarantineStore(tmp_path).count(block="b1") == 2
