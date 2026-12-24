@@ -1457,14 +1457,22 @@ details (IQRs, every sample, machine specs, the blocks used and the methodology)
 [`bench/results.md`](bench/results.md).
 
 <!-- bench-results:start -->
-_No results recorded yet for the current benchmark._ Run it on the machine you want to
-quote, then fill in this table:
+Measured 2026-12-24 at commit `fe524196e0` on Intel(R) Xeon(R) Processor @ 2.10GHz (4 cores / 4 threads, 15.7 GiB RAM), Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39, CPython 3.13.18. Median of 5 repeats after 1 warm-up, fresh storage root per repeat; IQR = interquartile range.
 
-```bash
-uv sync --extra observability
-uv run python bench/run_bench.py              # 10k, 100k and 1M rows, 5 repeats each
-uv run python bench/update_readme.py
-```
+| Measurement | 10k rows | 100k rows | 1M rows |
+|---|---:|---:|---:|
+| Bare run, no Guardian (a) | 0.31 s (IQR 0.01) | 2.58 s (IQR 0.04) | 26.6 s (IQR 1.97) |
+| Guardian core only (b): added over (a) | **+65.9%** (0.52 s) | **+31.9%** (3.41 s) | **+23.6%** (32.9 s) |
+| + provenance (c): added over (a) | **+92.9%** (0.61 s) | **+29.6%** (3.35 s) | **+15.0%** (30.6 s) |
+| + observability exporters (d): added over (a) | **+87.9%** (0.59 s) | **+31.6%** (3.40 s) | **+21.7%** (32.4 s) |
+| Throughput, clean run | 11,750 rows/s (IQR 140) | 24,540 rows/s (IQR 2,815) | 26,894 rows/s (IQR 1,100) |
+| Throughput, fallback-protected block crashed | 12,021 rows/s (IQR 155), **102%** of clean | 25,084 rows/s (IQR 1,372), **102%** of clean | 28,235 rows/s (IQR 1,458), **105%** of clean |
+| Throughput, unprotected block crashed | 13,001 rows/s (IQR 90.2), **111%** of clean | 25,996 rows/s (IQR 1,452), **106%** of clean | 29,149 rows/s (IQR 2,294), **108%** of clean |
+| Recovery, 1% of rows quarantined | **1.10 s (IQR 0.06)** (100 rows) | **1.20 s (IQR 0.04)** (1,000 rows) | **1.80 s (IQR 0.04)** (10,000 rows) |
+| Recovery, 10% of rows quarantined | **1.11 s (IQR 0.03)** (1,000 rows) | **1.31 s (IQR 0.05)** (10,000 rows) | **3.60 s (IQR 1.26)** (100,000 rows) |
+| Recovery, 50% of rows quarantined | **1.16 s (IQR 0.06)** (5,000 rows) | **2.11 s (IQR 0.05)** (50,000 rows) | **10.9 s (IQR 1.33)** (500,000 rows) |
+| Recovery floor: CLI start-up (`guardian status`) | 1.21 s (IQR 0.05) | 1.26 s (IQR 0.05) | 1.26 s (IQR 0.10) |
+| Shadow cost: one block in shadow vs. none | **+5.7%** (+0.05 s) | **+12.1%** (+0.52 s) | **+6.3%** (+2.92 s) |
 <!-- bench-results:end -->
 
 **What the rows measure** (every block is chosen by DAG role, never by name):
@@ -1484,6 +1492,12 @@ uv run python bench/update_readme.py
   imports), which every CLI command pays.
 - **Shadow cost** is one run with a block's candidate version in shadow vs. the same run
   with no shadow.
+
+**How to read them:** the machine is a shared cloud VM, so repeats of the 1M-row runs vary
+by several percent. (b), (c) and (d) differ by less than that, so take them as one figure
+at that size: adding provenance cannot make a run faster, whatever the medians say. The
+same goes for the outage runs that come out faster than the clean one, although those
+also do a little less work, because the crashed block writes nothing.
 
 `uv run python bench/run_bench.py --quick` (10k rows, 2 repeats, about 2 minutes) is a
 sanity check. It writes `bench/results-quick.*`, which is not committed, and

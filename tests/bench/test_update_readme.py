@@ -179,8 +179,12 @@ def test_agent_table_quotes_the_eval(agent_report) -> None:
     assert "unit tests failed: 2" in table and "cost unknown (no prices)" in table
 
 
-def test_agent_table_fills_the_readme_and_refuses_fake_answers(tmp_path, agent_report) -> None:
+def test_agent_table_fills_the_readme_and_refuses_fake_answers(
+    tmp_path, agent_report, monkeypatch
+) -> None:
     import json
+
+    monkeypatch.setattr(update_readme, "BENCH", tmp_path)  # not the repo's own results
 
     readme = tmp_path / "README.md"
     readme.write_text(
