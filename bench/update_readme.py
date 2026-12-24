@@ -549,7 +549,7 @@ def main(argv: list[str] | None = None) -> int:
         if given is not None and not path.exists():
             parser.error(f"{path} not found")
         sources.append((path if path.exists() else None, given is not None))
-    (bench, _), (agent, agent_given), (failures, _) = sources
+    (bench, _), (agent, agent_given), (failures, failures_given) = sources
     if bench is None and agent is None and failures is None:
         parser.error(
             "no results found: run bench/run_bench.py, bench/run_failures.py and/or "
@@ -571,7 +571,10 @@ def main(argv: list[str] | None = None) -> int:
         data = json.loads(failures.read_text(encoding="utf-8"))
         if data["meta"].get("quick") and not args.allow_partial:
             parser.error(f"{failures} is from a --quick run (--allow-partial to override)")
-        updated = update_failure_readme(updated, data)
+        if FAILURES_START in updated or failures_given:
+            updated = update_failure_readme(updated, data)
+        else:
+            print(f"{args.readme} has no {FAILURES_START} section; skipped {failures}")
     if agent is not None:
         report = json.loads(agent.read_text(encoding="utf-8"))
         fake = not_real(report)

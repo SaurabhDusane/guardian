@@ -35,6 +35,7 @@ from __future__ import annotations
 import argparse
 import copy
 import json
+import multiprocessing
 import os
 import shutil
 import sys
@@ -360,7 +361,7 @@ def run(rows: int, days: int, ordinary: int, workers: int) -> dict[str, Any]:
     started = datetime.now(UTC)
     with (
         tempfile.TemporaryDirectory(prefix="guardian-history-") as tmp,
-        ProcessPoolExecutor(workers) as pool,
+        ProcessPoolExecutor(workers, multiprocessing.get_context("spawn")) as pool,
     ):
         roots = [Path(tmp) / f"day{d}" for d in range(days)]
         quiet = pool.submit(ordinary_days, rows, ordinary)

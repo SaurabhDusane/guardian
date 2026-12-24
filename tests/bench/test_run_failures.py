@@ -139,3 +139,9 @@ def test_failure_test_runs_end_to_end(tmp_path) -> None:
     assert len(data["cases"]) == 63  # 8 steps x 8 failures; b1 has no decimal column
     assert all(c["rows_unaccounted"] == 0 and c["correct_after_fix"] for c in data["cases"])
     assert (tmp_path / "failures.md").read_text("utf-8").startswith("# Failure test results")
+
+
+def test_repo_readme_quotes_the_committed_failure_test() -> None:
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    data = json.loads((ROOT / "bench" / "failures.json").read_text(encoding="utf-8"))
+    assert update_readme.render_failure_block(data) in text

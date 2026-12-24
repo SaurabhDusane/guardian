@@ -29,6 +29,19 @@ Every step of the demo pipeline is broken in every way the test knows, and the t
 the end of the pipeline are compared with what that day should have produced.
 
 <!-- failure-test:start -->
+189 failures: 8 steps, 8 kinds of failure, 3 different days of 10,000 orders each. Run 2026-12-24 at commit `856d7eab89`.
+
+| What the final tables showed | No checks | Checks that stop the run | Guardian |
+|---|---:|---:|---:|
+| Today's numbers, all correct | 9 (5%) | 6 (3%) | 6 (3%) |
+| Today's numbers, some rows or detail missing, flagged | 0 | 0 | 69 (37%) |
+| Yesterday's numbers, flagged | 63 (33%) | 135 (71%) | 93 (49%) |
+| Wrong numbers, but flagged | 0 | 0 | 5 (3%) |
+| Wrong numbers, nothing flagged | 117 (62%) | 48 (25%) | 16 (8%) |
+
+- **After the fix:** the day was run again and the final tables were fully correct in 189 of 189 cases.
+- **Rows lost:** 0. Every row a step produced was in its output or in quarantine.
+- **False alarms:** 0 on 30 ordinary days.
 <!-- failure-test:end -->
 
 **The three pipelines** run the same step functions on the same broken day, after five
