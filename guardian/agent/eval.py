@@ -29,6 +29,13 @@ succeeds when its new version then passes shadow promotion in that case's state:
 is shadowed on a run where the live version is still buggy and promoted with an
 approval, as a human reviewer would do after merging. That approval is simulated by
 the eval harness, never by the agent. Every repeat works on its own copy of the case.
+Once promoted, the version runs again, and its output is compared with the clean run's
+(``FixResult.exact``): passing validation does not prove that the values are right.
+
+``generate_new_data_cases`` builds harder cases for the same measurement. No code changes;
+the source starts sending a form the pipeline has never seen (guardian/demo/new_data.py),
+so there is no earlier version to restore. A few cases carry data that is simply lost;
+there the agent does well by *not* proposing code.
 
 Every number is from synthetic faults injected into the demo data; see SYNTHETIC_NOTE.
 """
@@ -53,6 +60,7 @@ import pandas as pd
 from guardian.agent.diagnose import (
     ACCEPTED,
     BAD_CITATION,
+    LLM_ERROR,
     ROOT_CAUSES,
     Claim,
     Diagnosis,
@@ -60,6 +68,7 @@ from guardian.agent.diagnose import (
     LLMError,
     LLMRequest,
     diagnose_bundle,
+    measured_cause,
 )
 from guardian.agent.evidence import DEFAULT_SAMPLE_SIZE, EvidenceBundle, build_evidence
 from guardian.agent.metering import (
@@ -73,6 +82,7 @@ from guardian.core.dag import ROLES, roles_of
 from guardian.core.guardian import Guardian
 from guardian.core.models import PipelineSpec
 from guardian.core.provenance import QUALITY_COL
+from guardian.core.shadow import compare_rows
 from guardian.core.snapshots import LocalParquetSnapshotStore
 from guardian.core.validation import PanderaValidator
 from guardian.demo.faults import (
@@ -83,6 +93,7 @@ from guardian.demo.faults import (
     null_burst,
     schema_drift,
 )
+from guardian.demo.new_data import NEW_FORMATS, changes_by_name, with_source_change
 from guardian.runner.executor import Executor
 from guardian.runner.spec_loader import topological_order
 
@@ -96,6 +107,7 @@ EXPECTED: dict[str, str] = {
 FAULT_FRACTION = 0.5
 BASELINE_RUN = "eval-baseline"
 FAULT_RUN = "eval-fault"
+AFTER_RUN = "eval-after"  # the block's first run after its fix was promoted
 # Upper edges of the calibration buckets (the last one includes 1.0).
 CONFIDENCE_BUCKETS = (0.5, 0.7, 0.9, 1.0)
 SYNTHETIC_NOTE = (
@@ -116,6 +128,19 @@ class EvalCase:
     bundle: EvidenceBundle = field(repr=False)
     root: Path | None = field(default=None, repr=False, compare=False)  # the case's state
     injected: Fault | None = field(default=None, repr=False, compare=False)
+    change: str | None = None  # a new-data case: the SourceChange its data went through
+
+    @property
+    def fixable(self) -> bool:
+        """False only when the data itself is lost, so that no code can bring it back."""
+        return self.change is None or self.change in {c.name for c in NEW_FORMATS}
+
+    def faulty(self, spec: PipelineSpec) -> tuple[PipelineSpec, dict[str, Any]]:
+        """``spec`` with what made this case fail, and the registry to run it with."""
+        if self.change is not None:
+            return with_source_change(spec, self.change), {}
+        assert self.injected is not None
+        return apply_faults(spec, {self.block: [self.injected]})
 
 
 def _clean_output(root: Path, block: str) -> pd.DataFrame:
@@ -250,6 +275,68 @@ def generate_cases(
     return cases
 
 
+def generate_new_data_cases(
+    spec: PipelineSpec,
+    workdir: Path | str,
+    *,
+    names: Sequence[str] | None = None,
+    blocks: Sequence[str] | None = None,
+    roles: Sequence[str] | None = None,
+    max_cases: int | None = None,
+    sample_size: int = DEFAULT_SAMPLE_SIZE,
+    seed: int = 0,
+) -> list[EvalCase]:
+    """One case per change of the source's data (``names``, default: every one), filed
+    under the first block that fails on it. ``blocks``, ``roles`` and ``max_cases``
+    narrow the cases as in ``plan_cases``."""
+    spec = eval_spec(spec)
+    workdir = Path(workdir)
+    base_root = workdir / "baseline"
+    if base_root.exists():
+        shutil.rmtree(base_root)
+    with Guardian(spec, base_root) as g:
+        Executor(g).run(BASELINE_RUN)
+    order = topological_order(spec)
+    cases = []
+    for change in changes_by_name(names):
+        case_root = workdir / "cases" / change.name
+        if case_root.exists():
+            shutil.rmtree(case_root)
+        shutil.copytree(base_root, case_root)
+        with Guardian(with_source_change(spec, change.name), case_root) as g:
+            report = Executor(g).run(FAULT_RUN)
+            failed = [b for b in order if report.get(b).outcome.value != "PASS"]
+            if not failed:
+                raise ValueError(f"no block fails on {change.name!r}")
+            block = failed[0]
+            bundle = build_evidence(
+                g, block, FAULT_RUN, sample_size=sample_size, git=False, timestamps=False
+            )
+        if (blocks and block not in blocks) or (
+            roles and not set(roles) & set(roles_of(spec, block))
+        ):
+            continue
+        bundle.write(case_root)
+        cases.append(
+            EvalCase(
+                case_id=f"{block}:{change.name}",
+                block=block,
+                fault="new_data",
+                label="schema_change" if change.rename else "upstream_data_drift",
+                roles=tuple(roles_of(spec, block)),
+                fault_detail=change.description,
+                outcome=report.get(block).outcome.value,
+                bundle=bundle,
+                root=case_root,
+                change=change.name,
+            )
+        )
+    if max_cases is not None and max_cases < len(cases):
+        keep = set(random.Random(seed).sample(range(len(cases)), max_cases))
+        cases = [c for i, c in enumerate(cases) if i in keep]
+    return cases
+
+
 def eval_spec(spec: PipelineSpec) -> PipelineSpec:
     """The spec cases run with: the eval diagnoses cases itself, so no auto-diagnosis."""
     return dataclasses.replace(
@@ -354,11 +441,13 @@ def run_meta(
     seed: int,
     filters: Mapping[str, Any],
     repo: Path | str | None = None,
+    llm: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     commit, dirty = git_commit(repo)
     return {
         "model": model,
         "real_model": real,
+        **({"llm": dict(llm)} if llm else {}),
         "date": datetime.now(UTC).isoformat(timespec="seconds"),
         "git_commit": commit,
         "git_dirty": dirty,
@@ -417,6 +506,7 @@ class CaseResult:
             "rejection": self.diagnosis.rejection,
             "citations_valid": self.citations_valid,
             "attempts": self.diagnosis.attempts,
+            "first_answer": self.diagnosis.first_answer,
             "outcome": self.case.outcome,
             "latency_s": self.latency_s,
             "input_tokens": sum(c.input_tokens for c in self.calls),
@@ -512,6 +602,17 @@ class EvalReport:
     def rejected_rate(self) -> float:
         return self.rejected / len(self.results) if self.results else 0.0
 
+    def rule_correct(self) -> int:
+        """How many a rule without a model gets right (``measured_cause``). A model that
+        does not beat it has only read the two facts back."""
+        return sum(measured_cause(r.case.bundle) == r.case.label for r in self.results)
+
+    def second_looks(self) -> tuple[int, int]:
+        """How many answers were questioned (they went against what was measured), and how
+        many of those changed."""
+        asked = [r.diagnosis for r in self.results if r.diagnosis.first_answer is not None]
+        return len(asked), sum(d.first_answer != d.root_cause for d in asked)
+
     def rejections(self) -> dict[str, int]:
         counts: dict[str, int] = {}
         for r in self.results:
@@ -563,6 +664,8 @@ class EvalReport:
             "calibration": self.calibration(),
             "expected_calibration_error": self.expected_calibration_error(),
             "rejected_bad_citation": self.rejected,
+            "second_looks": list(self.second_looks()),
+            "rule_correct": self.rule_correct(),
             "rejected_rate": round(self.rejected_rate, 4),
             "rejections": self.rejections(),
             "median_latency_s": self.median_latency(),
@@ -611,6 +714,7 @@ SHADOW_RUN = "eval-shadow"
 # Why a fix did not succeed (``FixResult.failure``).
 MISDIAGNOSED = "misdiagnosed"
 DIAGNOSIS_UNTRUSTED = "diagnosis not trusted"
+NO_ANSWER = "no answer from the model"  # an outage says nothing about the agent
 NO_PLAN = "no usable fix plan"
 NOTE_ONLY = "a note instead of a fix"
 TESTS_FAILED = "unit tests failed"
@@ -618,6 +722,8 @@ SHADOW_FAILED = "shadow check failed"
 NOT_APPLIED = "fix could not be applied"
 PROMOTION_REFUSED = "promotion refused"
 NOT_ACTIVE = "promoted version not active"
+OTHER_VALUES = "promoted, but with different values"
+MADE_UP = "a fix for data that is lost"
 
 
 @dataclass(frozen=True)
@@ -629,7 +735,15 @@ class FixResult:
     reason: str
     repeat: int = 0
     calls: tuple[CallRecord, ...] = ()
-    failure: str | None = None  # one of the failure kinds above; None when promoted
+    failure: str | None = None  # one of the failure kinds above; None when it did well
+    tries: int = 0  # fixes that were applied and checked
+    exact: bool | None = None  # promoted: is the output what it was before the failure?
+
+    @property
+    def ok(self) -> bool:
+        """Did the agent do the right thing? An injected bug: its fix was promoted. New
+        data: the promoted fix also gives the exact output; lost data: no fix is ready."""
+        return self.failure is None
 
     @property
     def latency_s(self) -> float | None:
@@ -644,6 +758,11 @@ class FixResult:
             "diagnosed": self.diagnosed,
             "proposal": self.proposal,
             "promoted": self.promoted,
+            "ok": self.ok,
+            "exact": self.exact,
+            "tries": self.tries,
+            "fixable": self.case.fixable,
+            "detail": self.case.fault_detail,
             "failure": self.failure,
             "reason": self.reason,
             "latency_s": self.latency_s,
@@ -663,11 +782,19 @@ class FixEvalReport:
 
     @property
     def success_rate(self) -> float:
-        return sum(r.promoted for r in self.results) / len(self.results) if self.results else 0.0
+        return sum(r.ok for r in self.results) / len(self.results) if self.results else 0.0
+
+    @property
+    def new_data(self) -> bool:
+        return any(r.case.change for r in self.results)
+
+    def _count(self, of: str, *, fixable: bool) -> list[int]:
+        members = [r for r in self.results if r.case.fixable is fixable]
+        return [sum(bool(getattr(r, of)) for r in members), len(members)]
 
     def by_role(self) -> dict[str, tuple[int, int]]:
         return {
-            role: (sum(r.promoted for r in members), len(members))
+            role: (sum(r.ok for r in members), len(members))
             for role in ROLES
             if (members := [r for r in self.results if role in r.case.roles])
         }
@@ -678,11 +805,11 @@ class FixEvalReport:
     def agreement(self) -> dict[str, Any] | None:
         outcomes: dict[str, list[bool]] = {}
         for r in sorted(self.results, key=lambda r: r.repeat):
-            outcomes.setdefault(r.case.case_id, []).append(r.promoted)
+            outcomes.setdefault(r.case.case_id, []).append(r.ok)
         summary = _agreement(outcomes)
         if summary is not None:
             summary["success_by_repeat"] = [
-                round(sum(r.promoted for r in rs) / len(rs), 4) if rs else 0.0
+                round(sum(r.ok for r in rs) / len(rs), 4) if rs else 0.0
                 for k in range(self.repeats)
                 for rs in [[r for r in self.results if r.repeat == k]]
             ]
@@ -696,7 +823,13 @@ class FixEvalReport:
             "cases": len({r.case.case_id for r in self.results}),
             "repeats": self.repeats,
             "attempts": len(self.results),
+            "new_data": self.new_data,
             "promoted": sum(r.promoted for r in self.results),
+            "ok": sum(r.ok for r in self.results),
+            "fixed": self._count("ok", fixable=True),
+            "exact": self._count("exact", fixable=True),
+            "left_alone": self._count("ok", fixable=False),
+            "after_a_failed_try": sum(r.promoted and r.tries > 1 for r in self.results),
             "fix_success_rate": round(self.success_rate, 4),
             "by_role": {k: list(v) for k, v in self.by_role().items()},
             "failures": self.failures(),
@@ -723,7 +856,7 @@ def run_fix_eval(
     meta: Mapping[str, Any] | None = None,
 ) -> FixEvalReport:
     """Diagnose, propose (always a dry run) and try to promote a fix for every code_bug
-    case, ``repeats`` times, each time on a fresh copy of the case's state.
+    and new-data case, ``repeats`` times, each time on a fresh copy of the case's state.
 
     ``spec`` is the spec the cases were generated from; ``spec_path`` the spec file in
     the git repository the fixes are proposed against.
@@ -735,9 +868,9 @@ def run_fix_eval(
     for repeat in range(repeats):
         _set_sample(client, repeat)
         for case in cases:
-            if case.fault != "code_bug":
+            if not _wants_fix(case):
                 continue
-            assert case.root is not None and case.injected is not None
+            assert case.root is not None
             base = Path(workdir) if workdir else case.root.parent.parent / "fix-runs"
             root = base / f"{case.block}__{case.fault}__r{repeat}"
             if root.exists():
@@ -757,6 +890,10 @@ def run_fix_eval(
     )
 
 
+def _wants_fix(case: EvalCase) -> bool:
+    return case.fault == "code_bug" or case.change is not None
+
+
 def _fix_case(
     case: EvalCase,
     root: Path,
@@ -765,14 +902,13 @@ def _fix_case(
     spec_path: Path | str,
     repo: Path | str | None,
 ) -> FixResult:
-    from guardian.agent.propose import FAILED, NOTE, propose
+    from guardian.agent.propose import FAILED, LLM_CALL_FAILED, NOTE, propose
 
-    assert case.injected is not None
     # The case's own (deterministic) bundle is already in ``root``; with the diagnosis
     # next to it, propose uses both instead of rebuilding them.
     diagnosis = diagnose_bundle(case.bundle, client, key=case.case_id)
     diagnosis.write(root)
-    faulted, registry = apply_faults(spec, {case.block: [case.injected]})
+    faulted, registry = case.faulty(spec)
     with Guardian(faulted, root, registry=registry) as g:
         proposal = propose(
             g,
@@ -787,11 +923,17 @@ def _fix_case(
         )
     reason = "; ".join(proposal.reasons)[:500]
     failure = None
-    promoted = False
-    if not diagnosis.accepted:
+    promoted, exact = False, None
+    if diagnosis.rejection == LLM_ERROR:
+        failure = NO_ANSWER
+    elif case.fixable and not diagnosis.accepted:
         failure = f"{DIAGNOSIS_UNTRUSTED} ({diagnosis.rejection})"
-    elif diagnosis.root_cause != "code_bug":
+    elif case.change is None and diagnosis.root_cause != "code_bug":
         failure = f"{MISDIAGNOSED} as {diagnosis.root_cause}"
+    elif any(LLM_CALL_FAILED in r for r in proposal.reasons):
+        failure = NO_ANSWER  # never "left alone": the agent did not decide anything
+    elif not case.fixable:
+        failure = MADE_UP if proposal.ok else None
     elif proposal.status == NOTE:
         failure = NOTE_ONLY
     elif proposal.status == FAILED:
@@ -805,33 +947,63 @@ def _fix_case(
     elif not proposal.ok:
         failure = NO_PLAN
     else:
-        promoted, reason = _simulate_reviewer(spec, case, root, proposal)
+        promoted, reason, exact = _simulate_reviewer(spec, case, root, proposal)
         if not promoted:
             failure = PROMOTION_REFUSED if reason != NOT_ACTIVE else NOT_ACTIVE
-    return FixResult(case, diagnosis.root_cause, proposal.status, promoted, reason, failure=failure)
+        elif case.change is not None and not exact:
+            failure = OTHER_VALUES
+    return FixResult(
+        case,
+        diagnosis.root_cause,
+        proposal.status,
+        promoted,
+        reason,
+        failure=failure,
+        tries=proposal.tries,
+        exact=exact,
+    )
 
 
 def _simulate_reviewer(
     spec: PipelineSpec, case: EvalCase, root: Path, proposal: Any
-) -> tuple[bool, str]:
-    """What a reviewer does after merging: shadow the new version while the buggy one
-    is still live, then promote it with approval. Runs only on the case's copy."""
+) -> tuple[bool, str, bool | None]:
+    """What a reviewer does after merging: shadow the new version while the live one
+    still fails, then promote it with approval. Runs only on the case's copy. Returns
+    whether it was promoted, why (not), and whether its next run gives the exact output
+    of the clean run."""
     from guardian.agent.propose import with_proposed_version
     from guardian.core.guardian import PromotionError
 
-    assert case.injected is not None
+    if proposal.version is None:  # a schema or an adapter: nothing to promote
+        return False, f"{proposal.action} does not add a version", None
     merged, registry = with_proposed_version(spec, proposal)
-    faulted, fault_registry = apply_faults(merged, {case.block: [case.injected]})
+    faulted, fault_registry = case.faulty(merged)
     with Guardian(faulted, root, registry={**registry, **fault_registry}) as g:
         g.shadow_start(case.block, proposal.version)
         Executor(g).run(SHADOW_RUN, only=[case.block])
         try:
             g.promote(case.block, approve=True, reason="eval: simulated reviewer approval")
         except PromotionError as exc:
-            return False, str(exc)
+            return False, str(exc), None
         if g.active_version(case.block) != proposal.version:
-            return False, NOT_ACTIVE
-        return True, "promoted"
+            return False, NOT_ACTIVE, None
+        Executor(g).run(AFTER_RUN, only=[case.block])
+        return True, "promoted", _same_output(g, case.block)
+
+
+def _same_output(g: Guardian, block: str) -> bool:
+    """Does the block now give the same rows, with the same values in every column its
+    schema declares, as on the clean run?"""
+    if not g.snapshots.exists(block, AFTER_RUN):
+        return False
+    old, new = (g.snapshots.read(block, r) for r in (BASELINE_RUN, AFTER_RUN))
+    key = list(g.spec.block(block).merge_key or ())
+    declared = _declared(g, block) or old.columns
+    columns = [c for c in old.columns if c in declared or c in key]
+    if not key or not set(columns) <= set(new.columns):
+        return False
+    cmp = compare_rows(old[columns], new[columns], key)
+    return not (cmp.added or cmp.removed or cmp.changed)
 
 
 # ------------------------------------------------------------------ dry runs
@@ -858,7 +1030,8 @@ class CostEstimate:
     """What an eval would cost: calls it would make, beyond those already cached.
 
     Expected: one attempt per call, ``expected_output`` output tokens each. Upper
-    bound: every call retried once, with ``max_tokens`` output tokens per attempt.
+    bound: every call repeated as often as the agent may (an invalid answer, a second
+    look, a fix that fails its checks), with ``max_tokens`` output tokens per attempt.
     Input tokens are estimated from the exact prompts (CHARS_PER_TOKEN per token),
     except fix prompts that depend on a diagnosis not in the cache yet (estimated from
     a diagnosis of typical length).
@@ -874,22 +1047,25 @@ class CostEstimate:
     expected_output: int = 0
     max_tokens: int = 0
     prices: Prices = field(default_factory=Prices)
+    calls_upper: int = 0
+    input_upper: int = 0
 
-    def add(self, request: LLMRequest) -> None:
+    def add(self, request: LLMRequest, *, rounds: int = 1, per_round: int = 2) -> None:
+        """At most ``rounds`` fixes are applied and checked, each after at most
+        ``per_round`` answers; a later round's request carries the earlier fixes too."""
+        tokens = request_tokens(request)
         self.calls += 1
-        self.input_tokens += request_tokens(request)
+        self.input_tokens += tokens
+        self.calls_upper += per_round * rounds
+        self.input_upper += sum(per_round * (tokens + k * self.max_tokens) for k in range(rounds))
 
     @property
     def output_tokens(self) -> int:
         return self.calls * self.expected_output
 
     @property
-    def input_upper(self) -> int:
-        return 2 * self.input_tokens
-
-    @property
     def output_upper(self) -> int:
-        return 2 * self.calls * self.max_tokens
+        return self.calls_upper * self.max_tokens
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -922,10 +1098,10 @@ class CostEstimate:
             f"Cases: {self.cases} x {self.repeats} repeat(s)",
             f"Calls to make: {self.calls} (already cached, free: {self.cached_calls})",
             f"Input tokens (estimated): {self.input_tokens:,} expected, "
-            f"at most {self.input_upper:,} with every call retried",
+            f"at most {self.input_upper:,} with every retry",
             f"Output tokens (estimated): {self.output_tokens:,} expected "
             f"({self.expected_output:,} per call), at most {self.output_upper:,} "
-            f"({self.max_tokens:,} max_tokens per attempt, every call retried)",
+            f"({self.max_tokens:,} max_tokens per attempt, every retry)",
             f"Prices: {self.prices.describe()}",
             f"Estimated cost: {money}",
         ]
@@ -967,7 +1143,7 @@ def _replay_diagnosis(case: EvalCase, probe: MeteredClient, estimate: CostEstima
     diagnosis = diagnose_bundle(case.bundle, probe, key=case.case_id)
     estimate.cached_calls += len(probe.calls) - start_calls
     for request in inner.misses[start_misses:]:
-        estimate.add(request)
+        estimate.add(request, per_round=3)  # an invalid answer, an answer, a second look
     return diagnosis
 
 
@@ -984,19 +1160,19 @@ def estimate_propose(
     max_tokens: int,
     prices: Prices,
 ) -> CostEstimate:
-    """The calls ``run_fix_eval`` would pay for: per code_bug case and repeat, the
-    diagnosis and the fix request."""
-    from guardian.agent.propose import FIX_SCHEMA, FIX_SYSTEM_PROMPT, fix_prompt
+    """The calls ``run_fix_eval`` would pay for: per case and repeat, the diagnosis and
+    the first fix request (later ones depend on the answers)."""
+    from guardian.agent.propose import FIX_SCHEMA, FIX_SYSTEM_PROMPT, MAX_FIX_TRIES, fix_prompt
 
-    code_bugs = [c for c in cases if c.fault == "code_bug"]
-    estimate = CostEstimate("propose", model, len(code_bugs), repeats,
+    wanted = [c for c in cases if _wants_fix(c)]
+    estimate = CostEstimate("propose", model, len(wanted), repeats,
                             expected_output=expected_output, max_tokens=max_tokens,
                             prices=prices)  # fmt: skip
     probe = _probe(model, cache, read_cache)
     contexts: dict[str, dict[str, Any]] = {}
     for repeat in range(repeats):
         probe.sample = repeat
-        for case in code_bugs:
+        for case in wanted:
             misses_before = estimate.calls
             diagnosis = _replay_diagnosis(case, probe, estimate)
             if case.block not in contexts:
@@ -1013,7 +1189,8 @@ def estimate_propose(
                         system=FIX_SYSTEM_PROMPT,
                         prompt=fix_prompt(case.bundle, typical, context),
                         schema=FIX_SCHEMA,
-                    )
+                    ),
+                    rounds=MAX_FIX_TRIES,
                 )
                 continue
             if not diagnosis.accepted or diagnosis.root_cause == "unknown":
@@ -1027,7 +1204,7 @@ def estimate_propose(
             if probe.cached(request):
                 estimate.cached_calls += 1
             else:
-                estimate.add(request)
+                estimate.add(request, rounds=MAX_FIX_TRIES)
     return estimate
 
 
@@ -1064,11 +1241,14 @@ def _fix_context(block: str, spec_path: Path | str, repo: Path | str | None) -> 
 # ------------------------------------------------------------------ the report file
 
 
+SECTIONS = ("diagnose", "propose", "propose_new_data")
+
+
 def write_report(md_path: Path | str, section: str, data: Mapping[str, Any]) -> dict[str, Any]:
-    """Store ``data`` as the ``section`` ("diagnose" or "propose") of the JSON report
-    next to ``md_path`` (keeping the other section), and re-render the Markdown from
-    the whole JSON. Returns the whole report."""
-    if section not in ("diagnose", "propose"):
+    """Store ``data`` as the ``section`` (one of SECTIONS) of the JSON report next to
+    ``md_path`` (keeping the others), and re-render the Markdown from the whole JSON.
+    Returns the whole report."""
+    if section not in SECTIONS:
         raise ValueError(f"unknown report section {section!r}")
     md_path = Path(md_path)
     json_path = md_path.with_suffix(".json")
@@ -1100,11 +1280,23 @@ def render_report(report: Mapping[str, Any]) -> str:
         lines += ["", "# Diagnosis", "", *render_diagnose(report["diagnose"], level=2)]
     if "propose" in report:
         lines += ["", "# Fix proposals", "", *render_propose(report["propose"], level=2)]
+    if "propose_new_data" in report:
+        data = report["propose_new_data"]
+        lines += ["", "# Fix proposals: new data", "", *render_propose(data, level=2)]
     return "\n".join(lines) + "\n"
 
 
 def _pct(n: int, d: int) -> str:
     return f"{100 * n / d:.1f}%" if d else "n/a"
+
+
+def llm_settings(meta: Mapping[str, Any]) -> str:
+    """How the model was called, e.g. " (Ollama, thinking off)"; empty if not recorded."""
+    llm = meta.get("llm")
+    if not llm:
+        return ""
+    name = {"anthropic": "Anthropic API", "ollama": "Ollama"}.get(llm["provider"], llm["provider"])
+    return f" ({name}, thinking {'on' if llm['thinking'] else 'off'})"
 
 
 def _meta_lines(data: Mapping[str, Any]) -> list[str]:
@@ -1113,7 +1305,7 @@ def _meta_lines(data: Mapping[str, Any]) -> list[str]:
         " (real model)" if meta.get("real_model") else " (recorded / fake answers)"
         if "real_model" in meta else ""
     )  # fmt: skip
-    lines = [model + "."]
+    lines = [model + llm_settings(meta) + "."]
     if meta:
         commit = (meta.get("git_commit") or "unknown")[:12]
         if meta.get("git_dirty"):
@@ -1166,9 +1358,16 @@ def render_diagnose(data: Mapping[str, Any], level: int = 2) -> list[str]:
         f"| accuracy | {_pct(correct, total)} ({correct}/{total}) |",
         f"| rejected for bad citations | {_pct(rejected, total)} ({rejected}/{total}) |",
     ]
+    if (rule := data.get("rule_correct")) is not None:
+        lines.insert(
+            -1, f"| a rule on two measured facts, no model | {_pct(rule, total)} ({rule}/{total}) |"
+        )
     for rejection, n in data.get("rejections", {}).items():
         if rejection != BAD_CITATION:
             lines.append(f"| downgraded: {rejection} | {n}/{total} |")
+    if data.get("second_looks"):
+        asked, changed = data["second_looks"]
+        lines.append(f"| answers questioned / changed | {asked} / {changed} |")
     if data.get("expected_calibration_error") is not None:
         lines.append(f"| expected calibration error | {data['expected_calibration_error']} |")
     lines += _usage_lines(data)
@@ -1253,20 +1452,44 @@ def render_diagnose(data: Mapping[str, Any], level: int = 2) -> list[str]:
 
 def render_propose(data: Mapping[str, Any], level: int = 2) -> list[str]:
     h = "#" * level
-    ok = data.get("promoted", sum(r["promoted"] for r in data["results"]))
+    ok = data.get("ok", sum(r["promoted"] for r in data["results"]))
     n = data.get("attempts", len(data["results"]))
-    lines = [
-        *_meta_lines(data),
-        "",
-        "Code_bug cases only, always in dry-run mode (GitHub is never touched). A fix",
-        "succeeds when the agent's proposed version passes its unit tests and a shadow",
-        "run, and then passes shadow promotion (with a simulated reviewer's approval)",
-        "while the buggy version is still live.",
-        "",
-        "| metric | value |",
-        "|---|---|",
-        f"| fix success | {_pct(ok, n)} ({ok}/{n}) |",
-    ]
+    lines = [*_meta_lines(data), ""]
+    if data.get("new_data"):
+        fixed, fixable = data["fixed"]
+        left, lost = data["left_alone"]
+        lines += [
+            "No code changed: the source starts sending half its rows in a form the pipeline",
+            "has never seen, so there is no earlier version to restore. A fix succeeds when it",
+            "passes its unit tests, a shadow run and shadow promotion, and the block then gives",
+            "exactly the output it gave for the same orders in the old form. In the cases marked",
+            "`leave` the values are lost; there the agent does well by not having a fix ready.",
+            "Always a dry run: GitHub is never touched.",
+            "",
+            "| metric | value |",
+            "|---|---|",
+            f"| new formats fixed, with the exact output | {_pct(fixed, fixable)} "
+            f"({fixed}/{fixable}) |",
+            f"| lost data left alone | {_pct(left, lost)} ({left}/{lost}) |",
+        ]
+    else:
+        lines += [
+            "Code_bug cases only, always in dry-run mode (GitHub is never touched). A fix",
+            "succeeds when the agent's proposed version passes its unit tests and a shadow",
+            "run, and then passes shadow promotion (with a simulated reviewer's approval)",
+            "while the buggy version is still live.",
+            "",
+            "| metric | value |",
+            "|---|---|",
+            f"| fix success | {_pct(ok, n)} ({ok}/{n}) |",
+        ]
+        if data.get("exact"):
+            same = data["exact"][0]
+            lines.append(f"| exact output of the original code | {_pct(same, n)} ({same}/{n}) |")
+    if "after_a_failed_try" in data:
+        lines.append(
+            f"| promoted after an earlier fix failed its checks | {data['after_a_failed_try']} |"
+        )
     lines += _usage_lines(data)
     lines += ["", f"{h} By DAG role", "", "| role | fix success |", "|---|---|"]
     for role, (c, m) in data["by_role"].items():
@@ -1291,13 +1514,24 @@ def render_propose(data: Mapping[str, Any], level: int = 2) -> list[str]:
         "",
         f"{h} Cases",
         "",
-        "| case | repeat | diagnosed | proposal | promoted | failure | reason |",
-        "|---|---|---|---|---|---|---|",
+        "| case | what changed | repeat | diagnosed | proposal | fixes checked | promoted "
+        "| exact output | failure | reason |",
+        "|---|---|---|---|---|---|---|---|---|---|",
     ]
+    yes_no = {True: "yes", False: "no", None: "-"}
     for r in data["results"]:
         reason = r["reason"].replace("|", "\\|").replace("\n", " ")[:200]
-        lines.append(
-            f"| {r['case']} | {r.get('repeat', 0)} | {r['diagnosed']} | {r['proposal']} | "
-            f"{'yes' if r['promoted'] else 'no'} | {r.get('failure') or '-'} | {reason} |"
-        )
+        cells = [
+            r["case"],
+            r.get("detail", "") + ("" if r.get("fixable", True) else " (leave)"),
+            r.get("repeat", 0),
+            r["diagnosed"],
+            r["proposal"],
+            r.get("tries", "-"),
+            yes_no[r["promoted"]],
+            yes_no[r.get("exact")],
+            r.get("failure") or "-",
+            reason,
+        ]
+        lines.append("| " + " | ".join(map(str, cells)) + " |")
     return lines

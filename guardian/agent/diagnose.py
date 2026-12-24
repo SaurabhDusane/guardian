@@ -16,9 +16,9 @@ The agent is advisory. It writes the bundle and the diagnosis under
 merges, or promotes.
 
 The LLM sits behind the ``LLMClient`` protocol. ``AnthropicClient`` calls the Claude
-API; ``FakeClient`` replays recorded responses (used by every test: no network in
-pytest). Provider, model and API key come from the environment (``LLMConfig``), never
-from code.
+API; ``OllamaClient`` calls a model on your own machine; ``FakeClient`` replays recorded
+responses (used by every test: nothing leaves the machine in pytest). Provider, model and
+API key come from the environment (``LLMConfig``), never from code.
 """
 
 from __future__ import annotations
@@ -27,6 +27,8 @@ import dataclasses
 import json
 import os
 import re
+import urllib.error
+import urllib.request
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -65,10 +67,12 @@ ENV_API_KEY_VAR = "GUARDIAN_LLM_API_KEY_ENV"  # names the variable holding the k
 ENV_FAKE_RESPONSES = "GUARDIAN_LLM_FAKE_RESPONSES"
 ENV_MAX_TOKENS = "GUARDIAN_LLM_MAX_TOKENS"
 ENV_THINKING = "GUARDIAN_LLM_THINKING"
+ENV_BASE_URL = "GUARDIAN_LLM_BASE_URL"  # where Ollama listens
 DEFAULT_API_KEY_VAR = "ANTHROPIC_API_KEY"
 DEFAULT_MAX_TOKENS = 16000
-PROVIDERS = ("anthropic", "fake")
-REAL_PROVIDERS = ("anthropic",)  # providers that call a paid API
+DEFAULT_BASE_URL = "http://127.0.0.1:11434"
+PROVIDERS = ("anthropic", "ollama", "fake")
+REAL_PROVIDERS = ("anthropic", "ollama")  # providers that call a real model
 
 RESPONSE_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -248,6 +252,90 @@ def _describe_api_error(exc: Exception) -> str:
     return f"{type(exc).__name__}: {exc}"
 
 
+class OllamaClient:
+    """A model served by Ollama, over its own API: no key, and nothing leaves the machine
+    Ollama runs on.
+
+    Not its Anthropic-compatible API: that one ignores the JSON schema.
+    """
+
+    # Seconds without a byte. Reading a long prompt on a CPU takes minutes, in silence.
+    TIMEOUT = 3600
+
+    def __init__(
+        self,
+        model: str,
+        *,
+        base_url: str = DEFAULT_BASE_URL,
+        max_tokens: int = DEFAULT_MAX_TOKENS,
+        thinking: bool = True,
+    ) -> None:
+        if not model:
+            raise LLMConfigError(f"no model configured: set {ENV_MODEL}")
+        self.model = model
+        self.base_url = base_url.rstrip("/")
+        self.max_tokens = max_tokens
+        self.thinking = thinking
+        # Straight to the server: the evidence never goes through a proxy.
+        self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        self.last_usage: Usage | None = None
+
+    def complete(self, request: LLMRequest) -> str:
+        body = {
+            "model": self.model,
+            "messages": [
+                {"role": "system", "content": request.system},
+                {"role": "user", "content": request.prompt},
+            ],
+            "format": dict(request.schema),
+            "think": self.thinking,
+            "options": {
+                "num_predict": self.max_tokens,
+                "num_ctx": self._context(request),
+            },
+            "stream": True,
+        }
+        self.last_usage = None
+        parts: list[str] = []
+        done: dict[str, Any] = {}
+        http = urllib.request.Request(
+            f"{self.base_url}/api/chat",
+            data=json.dumps(body).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+        )
+        try:
+            with self._opener.open(http, timeout=self.TIMEOUT) as response:
+                for line in response:
+                    if not line.strip():
+                        continue
+                    chunk = json.loads(line)
+                    if chunk.get("error"):
+                        raise LLMError(f"Ollama: {chunk['error']}")
+                    parts.append(chunk.get("message", {}).get("content") or "")
+                    if chunk.get("done"):
+                        done = chunk
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", "replace").strip()
+            raise LLMError(f"Ollama error {exc.code}: {detail or exc.reason}") from exc
+        except (OSError, ValueError) as exc:  # not reachable, cut off, or not Ollama
+            raise LLMError(
+                f"could not get an answer from Ollama at {self.base_url}: {exc}"
+            ) from exc
+        if not done:
+            raise LLMError(f"Ollama at {self.base_url} stopped before the answer was complete")
+        self.last_usage = Usage(
+            int(done.get("prompt_eval_count") or 0), int(done.get("eval_count") or 0)
+        )
+        return "".join(parts)
+
+    def _context(self, request: LLMRequest) -> int:
+        """Room for the prompt and the answer. Ollama's default is smaller than many
+        bundles, and it drops the start of a prompt that doesn't fit without saying so.
+        A power of two, because Ollama loads the model again whenever this changes."""
+        needed = (len(request.system) + len(request.prompt)) // 2 + self.max_tokens
+        return max(16384, 1 << (needed - 1).bit_length())
+
+
 class FakeClient:
     """Replays recorded responses, looked up by request key; no network.
 
@@ -328,6 +416,7 @@ class LLMConfig:
     fake_responses: str | None = None
     max_tokens: int = DEFAULT_MAX_TOKENS
     thinking: bool = True
+    base_url: str = DEFAULT_BASE_URL
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None, **overrides: Any) -> LLMConfig:
@@ -337,6 +426,7 @@ class LLMConfig:
             "model": env.get(ENV_MODEL) or None,
             "api_key_env": env.get(ENV_API_KEY_VAR) or DEFAULT_API_KEY_VAR,
             "fake_responses": env.get(ENV_FAKE_RESPONSES) or None,
+            "base_url": env.get(ENV_BASE_URL) or DEFAULT_BASE_URL,
         }
         if env.get(ENV_MAX_TOKENS):
             values["max_tokens"] = int(env[ENV_MAX_TOKENS])
@@ -363,6 +453,13 @@ def make_client(config: LLMConfig | None = None, env: Mapping[str, str] | None =
         return AnthropicClient(
             config.model, api_key=api_key, max_tokens=config.max_tokens, thinking=config.thinking
         )
+    if config.provider == "ollama":
+        return OllamaClient(
+            config.model or "",
+            base_url=config.base_url,
+            max_tokens=config.max_tokens,
+            thinking=config.thinking,
+        )
     if config.provider == "fake":
         if not config.fake_responses:
             raise LLMConfigError(
@@ -377,7 +474,7 @@ def make_client(config: LLMConfig | None = None, env: Mapping[str, str] | None =
 def make_real_client(
     config: LLMConfig | None = None, env: Mapping[str, str] | None = None
 ) -> LLMClient:
-    """The client for a real (paid) model, for an explicit opt-in such as ``--real``.
+    """The client for a real model, for an explicit opt-in such as ``--real``.
 
     The provider defaults to anthropic. Raises LLMConfigError naming every environment
     variable that still has to be set.
@@ -393,7 +490,7 @@ def make_real_client(
     missing = []
     if not config.model:
         missing.append(f"{ENV_MODEL} (the model name)")
-    if not env.get(config.api_key_env):
+    if provider == "anthropic" and not env.get(config.api_key_env):
         where = (
             f"; to read it from another variable, name that variable in {ENV_API_KEY_VAR}"
             if config.api_key_env == DEFAULT_API_KEY_VAR
@@ -433,6 +530,7 @@ class Diagnosis:
     reason: str | None = None  # why it was downgraded or failed
     unknown_evidence: tuple[str, ...] = ()  # cited IDs that are not in the bundle
     proposed: dict[str, Any] | None = None  # the model's answer, when not trusted
+    first_answer: str | None = None  # the root cause before a second look, if there was one
 
     @property
     def accepted(self) -> bool:
@@ -453,6 +551,7 @@ class Diagnosis:
             "reason": self.reason,
             "unknown_evidence": list(self.unknown_evidence),
             "proposed": self.proposed,
+            "first_answer": self.first_answer,
             "model": self.model,
             "attempts": self.attempts,
         }
@@ -477,6 +576,7 @@ class Diagnosis:
             reason=raw.get("reason"),
             unknown_evidence=tuple(raw.get("unknown_evidence", ())),
             proposed=raw.get("proposed"),
+            first_answer=raw.get("first_answer"),
         )
 
     @classmethod
@@ -563,39 +663,107 @@ def build_prompt(bundle: EvidenceBundle) -> str:
     )
 
 
+def measured_cause(bundle: EvidenceBundle) -> str:
+    """The baseline for the eval: a root cause from two measured facts, without a model.
+
+    The code changed: code_bug. The output's structure changed: schema_change. Neither:
+    upstream_data_drift. It never says "unknown" and is wrong whenever a change is not the
+    cause, which is why the agent does not use it as an answer.
+    """
+    if contradiction("upstream_data_drift", bundle) is None:
+        return "upstream_data_drift"
+    return "schema_change" if contradiction("schema_change", bundle) is None else "code_bug"
+
+
+def contradiction(root_cause: str, bundle: EvidenceBundle) -> str | None:
+    """What the bundle's own measurements say against ``root_cause``, or None.
+
+    Two facts are measured, not judged: whether the block's code changed since its last
+    good run, and whether the structure of its output did. An answer that goes against
+    either is worth asking about. It can still be right: a harmless edit can land on the
+    day the data goes bad.
+    """
+    if root_cause == UNKNOWN:
+        return None
+    code = next(iter(bundle.of_kind("code_change")), None)
+    if root_cause != "code_bug" and code is not None and code.data.get("changed") is True:
+        return (
+            f"{code.id} (code_change) records that the block's code changed since its last good "
+            "run. If that change could produce these failures, the root cause is code_bug"
+        )
+    schema = next(iter(bundle.of_kind("schema_diff")), None)
+    if schema is None:
+        return None
+    changes = {
+        k: v
+        for k in (
+            "missing_vs_last_good",
+            "added_vs_last_good",
+            "kind_changes",
+            "declared_required_missing",
+        )
+        if (v := schema.data.get(k))
+    }
+    if root_cause == "upstream_data_drift" and changes:
+        return (
+            f"{schema.id} (schema_diff) records a change in the output's structure "
+            f"({json.dumps(changes, sort_keys=True)}). A column that is missing, renamed, added or "
+            "has a new type is a schema_change"
+        )
+    compared = "missing_vs_last_good" in schema.data
+    if root_cause == "schema_change" and compared and not changes:
+        return (
+            f"{schema.id} (schema_diff) records the same columns and types as the last good run, "
+            "so the structure did not change"
+        )
+    return None
+
+
 def diagnose_bundle(
     bundle: EvidenceBundle, client: LLMClient, *, key: str | None = None
 ) -> Diagnosis:
-    """Ask ``client`` for a diagnosis of ``bundle`` and validate it (one retry)."""
+    """Ask ``client`` for a diagnosis of ``bundle`` and validate it.
+
+    An invalid answer is retried once. A valid answer that contradicts what the bundle
+    measured (see ``contradiction``) gets one second look, in which the model can change
+    its mind or keep its answer; if that second look yields nothing usable, the first
+    answer stands.
+    """
     key = key or f"{bundle.block}/{bundle.run_id}"
     prompt = build_prompt(bundle)
     base = {"pipeline": bundle.pipeline, "block": bundle.block, "run_id": bundle.run_id}
     model = getattr(client, "model", "?")
-    error = ""
-    for attempt in (1, 2):
-        request = LLMRequest(key=key, system=SYSTEM_PROMPT, prompt=prompt)
-        if attempt == 2:
-            request = LLMRequest(
-                key=key,
-                system=SYSTEM_PROMPT,
-                prompt=f"{prompt}\n\nYour previous answer was rejected ({error}). "
-                "Answer again with only the JSON object.",
-            )
+    first: Diagnosis | None = None
+    follow_up = ""
+    attempt = invalid = 0
+    while True:
+        attempt += 1
+        request = LLMRequest(key=key, system=SYSTEM_PROMPT, prompt=prompt + follow_up)
+        kept = first and dataclasses.replace(first, attempts=attempt, first_answer=first.root_cause)
         try:
             text = client.complete(request)
         except LLMRefusal as exc:
-            return _untrusted(base, model, attempt, DOWNGRADED, REFUSAL, str(exc))
+            return kept or _untrusted(base, model, attempt, DOWNGRADED, REFUSAL, str(exc))
         except LLMError as exc:
-            return _untrusted(base, model, attempt, FAILED, LLM_ERROR, str(exc))
+            return kept or _untrusted(base, model, attempt, FAILED, LLM_ERROR, str(exc))
         try:
             payload = parse_response(text)
         except ResponseError as exc:
-            error = str(exc)
+            if kept:
+                return kept
+            invalid += 1
+            if invalid == 2:
+                reason = f"invalid response after one retry: {exc}"
+                return _untrusted(base, model, attempt, DOWNGRADED, INVALID_RESPONSE, reason)
+            follow_up = (
+                f"\n\nYour previous answer was rejected ({exc}). "
+                "Answer again with only the JSON object."
+            )
             continue
         bad = check_citations(payload, bundle)
         if bad:
             unknown = tuple(dict.fromkeys(b for b in bad if not b.startswith("claim ")))
-            return _untrusted(
+            return kept or _untrusted(
                 base,
                 model,
                 attempt,
@@ -605,7 +773,7 @@ def diagnose_bundle(
                 unknown=unknown,
                 proposed=payload,
             )
-        return Diagnosis(
+        diagnosis = Diagnosis(
             **base,
             root_cause=payload["root_cause"],
             confidence=round(float(payload["confidence"]), 4),
@@ -617,10 +785,17 @@ def diagnose_bundle(
             status=ACCEPTED,
             model=model,
             attempts=attempt,
+            first_answer=first.root_cause if first else None,
         )
-    return _untrusted(
-        base, model, 2, DOWNGRADED, INVALID_RESPONSE, f"invalid response after one retry: {error}"
-    )
+        doubt = None if first else contradiction(diagnosis.root_cause, bundle)
+        if doubt is None:
+            return diagnosis
+        first = diagnosis
+        follow_up = (
+            f"\n\nYou answered {diagnosis.root_cause}, but {doubt}. Check that item against the "
+            "failures and answer again with only the JSON object: change the root cause if the "
+            "evidence supports another one, or keep it and say why in a claim that cites the item."
+        )
 
 
 def _untrusted(

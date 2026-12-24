@@ -21,6 +21,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from guardian.agent.eval import llm_settings
+
 BENCH = Path(__file__).resolve().parent
 REPO = BENCH.parent
 START = "<!-- bench-results:start -->"
@@ -458,7 +460,11 @@ def _usage_cell(section: dict[str, Any]) -> str:
     if usage["tokens_estimated"]:
         tokens += " (estimated)"
     cost = usage.get("cost_usd")
-    return tokens + (f", ${cost:,.2f}" if cost is not None else ", cost unknown (no prices)")
+    if cost is not None:
+        return f"{tokens}, ${cost:,.2f}"
+    if (section["meta"].get("llm") or {}).get("provider") == "ollama":
+        return f"{tokens}, no API cost"
+    return f"{tokens}, cost unknown (no prices)"
 
 
 def agent_table(report: dict[str, Any]) -> str:
@@ -469,11 +475,16 @@ def agent_table(report: dict[str, Any]) -> str:
     if diag:
         m = diag["meta"]
         notes.append(
-            f"Diagnosis: model `{diag['model']}`, {m['date'][:10]}, commit "
+            f"Diagnosis: model `{diag['model']}`{llm_settings(m)}, {m['date'][:10]}, commit "
             f"`{(m.get('git_commit') or 'unknown')[:10]}`, {diag['cases']} cases x "
             f"{diag['repeats']} repeat(s)."
         )
         lines.append(f"| Diagnosis accuracy | **{_frac([diag['correct'], diag['answers']])}** |")
+        if diag.get("rule_correct") is not None:
+            lines.append(
+                f"| The same cases by a rule on two measured facts, no model | "
+                f"{_frac([diag['rule_correct'], diag['answers']])} |"
+            )
         for fault, pair in diag["by_fault"].items():
             lines.append(f"| Accuracy on {fault} faults | {_frac(pair)} |")
         lines.append(
@@ -495,7 +506,7 @@ def agent_table(report: dict[str, Any]) -> str:
     if fix:
         m = fix["meta"]
         notes.append(
-            f"Fixes: model `{fix['model']}`, {m['date'][:10]}, commit "
+            f"Fixes: model `{fix['model']}`{llm_settings(m)}, {m['date'][:10]}, commit "
             f"`{(m.get('git_commit') or 'unknown')[:10]}`, {fix['cases']} code_bug cases x "
             f"{fix['repeats']} repeat(s), dry run."
         )
@@ -503,10 +514,34 @@ def agent_table(report: dict[str, Any]) -> str:
             f"| Fix success (passes shadow promotion) | "
             f"**{_frac([fix['promoted'], fix['attempts']])}** |"
         )
+        if fix.get("exact"):
+            lines.append(
+                f"| Fixes that give exactly the original code's output | "
+                f"{_frac([fix['exact'][0], fix['attempts']])} |"
+            )
+        if fix.get("after_a_failed_try"):
+            lines.append(
+                f"| Fixes promoted after an earlier one failed its checks | "
+                f"{fix['after_a_failed_try']} |"
+            )
         if fix.get("failures"):
             reasons = "; ".join(f"{k}: {v}" for k, v in fix["failures"].items())
             lines.append(f"| Fix failure reasons | {reasons} |")
         lines.append(f"| Fixes: tokens and cost | {_usage_cell(fix)} |")
+    new = report.get("propose_new_data")
+    if new:
+        m = new["meta"]
+        notes.append(
+            f"New data: model `{new['model']}`{llm_settings(m)}, {m['date'][:10]}, commit "
+            f"`{(m.get('git_commit') or 'unknown')[:10]}`, {new['cases']} cases x "
+            f"{new['repeats']} repeat(s), dry run."
+        )
+        lines.append(f"| New formats fixed, with the exact output | **{_frac(new['fixed'])}** |")
+        lines.append(f"| Lost data left alone | {_frac(new['left_alone'])} |")
+        if new.get("failures"):
+            reasons = "; ".join(f"{k}: {v}" for k, v in new["failures"].items())
+            lines.append(f"| New data: failure reasons | {reasons} |")
+        lines.append(f"| New data: tokens and cost | {_usage_cell(new)} |")
     note = report.get("note", "")
     return " ".join(notes) + (f" {note}" if note else "") + "\n\n" + "\n".join(lines)
 
@@ -523,7 +558,7 @@ def not_real(report: dict[str, Any]) -> list[str]:
     """Sections of an agent report that did not come from a real model."""
     return [
         name
-        for name in ("diagnose", "propose")
+        for name in ("diagnose", "propose", "propose_new_data")
         if name in report and not report[name].get("meta", {}).get("real_model")
     ]
 

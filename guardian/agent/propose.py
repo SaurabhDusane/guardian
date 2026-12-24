@@ -2,9 +2,10 @@
 
 Given a diagnosis whose root cause is not ``unknown``, the LLM proposes a fix plan:
 
-- ``code_bug``: a new implementation of the block, added as a NEW version in the block's
-  ``versions`` (``fix1``, ``fix2``, ...). The live version is not touched, so the fix goes
-  through shadow promotion like any other version;
+- any root cause: a new implementation of the block, added as a NEW version in the
+  block's ``versions`` (``fix1``, ``fix2``, ...). The live version is not touched, so the
+  fix goes through shadow promotion like any other version. For a ``code_bug`` it corrects
+  the code; otherwise it teaches the code a form of the data it has not seen before;
 - ``schema_change``: an updated schema (a new schema object the block now points to), or
   a new fallback adapter on an edge that stands in for the block;
 - ``upstream_data_drift``: an updated schema, or a written note for the upstream owner
@@ -13,8 +14,9 @@ Given a diagnosis whose root cause is not ``unknown``, the LLM proposes a fix pl
 New code is always *appended* under a new name; existing definitions are never
 edited. The plan is applied in a temporary git worktree on a new ``guardian/fix/...``
 branch, never on the default branch. Then the block's unit tests (its ``tests`` in the
-spec) run there, and so does a shadow run on the failing run's inputs. Only if both
-pass does ``--open-pr`` push the branch and open a draft pull request. By default
+spec) run there, and so does a shadow run on the failing run's inputs. A fix that fails is
+sent back to the model with the reasons, up to ``MAX_FIX_TRIES`` fixes in all. Only if
+both checks pass does ``--open-pr`` push the branch and open a draft pull request. By default
 (dry run) the patch and the PR body are only written to
 ``<root>/proposals/<block>/<run_id>/``. Every attempt, failed or not, is recorded
 with its reasons.
@@ -39,7 +41,7 @@ import subprocess
 import sys
 import tempfile
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -60,10 +62,12 @@ from guardian.agent.diagnose import (
 from guardian.agent.evidence import (
     EVIDENCE_FILE,
     EvidenceBundle,
+    Redactor,
     baseline_run,
     block_run,
     default_run,
     diagnosis_dir,
+    redacted_columns,
 )
 from guardian.agent.safety import (
     BRANCH_PREFIX,
@@ -86,7 +90,13 @@ from guardian.core.models import (
 from guardian.core.provenance import QUALITY_COL
 from guardian.core.quarantine import restore_dtypes
 from guardian.core.shadow import ShadowError, compare_rows
-from guardian.core.validation import PanderaValidator, Validator
+from guardian.core.validation import (
+    REASON_COL,
+    RULE_COL,
+    PanderaValidator,
+    ValidationResult,
+    Validator,
+)
 from guardian.runner.spec_loader import SpecError, parse_spec
 
 PROPOSALS_DIR = "proposals"
@@ -100,8 +110,8 @@ FILES_DIR = "files"  # full copies of the patched files, to load the fix as if m
 ACTIONS = ("new_version", "schema_update", "adapter_update", "upstream_note")
 ALLOWED_ACTIONS: dict[str, tuple[str, ...]] = {
     "code_bug": ("new_version",),
-    "schema_change": ("schema_update", "adapter_update"),
-    "upstream_data_drift": ("schema_update", "upstream_note"),
+    "schema_change": ("new_version", "schema_update", "adapter_update"),
+    "upstream_data_drift": ("new_version", "schema_update", "upstream_note"),
 }
 
 # Proposal status.
@@ -112,7 +122,10 @@ FAILED = "failed"  # the fix did not pass its checks (or could not be applied)
 REJECTED = "rejected"  # no usable plan: diagnosis unusable, invalid answer, bad citations
 
 MAX_SOURCE = 6000
+MAX_PROBLEM = 400  # characters of one failure message
 TEST_TIMEOUT = 900
+LLM_CALL_FAILED = "LLM call failed"  # how a proposal's reason says the model never answered
+MAX_FIX_TRIES = 3  # fixes applied and checked per proposal, the failed ones included
 
 FIX_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -135,10 +148,13 @@ it failed and the evidence behind it. A human reviews every proposal; you never 
 promote or deploy anything.
 
 Choose exactly one action, allowed for the diagnosed root cause:
-- new_version (code_bug): write a NEW top-level Python function, named `name`, that \
+- new_version (any root cause): write a NEW top-level Python function, named `name`, that \
 implements the block correctly. It is appended to the module of the block's live \
 function and added to the block's versions, so it must take the same arguments and \
-return a pandas DataFrame. Do not redefine or edit existing names; you may call them.
+return a pandas DataFrame. Do not redefine or edit existing names; you may call them. For \
+a code_bug, correct the implementation. For the other root causes, use it when the new \
+data is valid but comes in a form the code does not handle yet: handle the new form, and \
+treat every value the code already handles exactly as before.
 - schema_update (schema_change, upstream_data_drift): write a NEW schema object named \
 `name` (a pandera DataFrameSchema assignment), appended to the module of the block's \
 current schema, that the block will validate against instead.
@@ -149,7 +165,10 @@ upstream data when the data itself is wrong.
 
 Rules:
 - Put only the new definition(s) in `code`, with any imports they need that the module \
-does not already bind. Never rebind an existing top-level name.
+does not already bind. Never rebind an existing top-level name: for a new_version, use \
+the context's `suggested_function_name` as `name`.
+- Never make the checks pass by dropping rows, filling gaps with made-up values or \
+guessing what a value means. If the data itself is wrong, that is an upstream_note.
 - `evidence` must cite the IDs of evidence items (E1, E2, ...) that justify the fix. \
 Citing an ID that does not exist gets the proposal rejected.
 - Leave unused fields as empty strings.
@@ -242,14 +261,21 @@ def request_fix(
     *,
     key: str,
     check: Callable[[FixPlan], None],
+    failed: Sequence[str] = (),
 ) -> tuple[FixPlan | None, str | None, int]:
     """Ask for a fix plan; returns (plan, rejection reason, attempts).
 
     Invalid answers (bad JSON, wrong shape, disallowed action, code that fails
     ``check``) are retried once; citations of evidence that does not exist are rejected
-    without retry.
+    without retry. ``failed`` describes earlier fixes that did not pass their checks.
     """
     prompt = fix_prompt(bundle, diagnosis, context)
+    if failed:
+        prompt += (
+            "\n\nThese fixes were applied and failed their checks. Work out why, and write one "
+            "that does not have the same problem.\n\n" + "\n\n".join(failed) + "\n\n"
+            "Answer with only the JSON object."
+        )
     error = ""
     for attempt in (1, 2):
         text_prompt = prompt
@@ -264,7 +290,7 @@ def request_fix(
         try:
             text = client.complete(request)
         except LLMError as exc:
-            return None, f"LLM call failed: {exc}", attempt
+            return None, f"{LLM_CALL_FAILED}: {exc}", attempt
         try:
             plan = parse_fix(text, diagnosis.root_cause)
         except ResponseError as exc:
@@ -482,6 +508,30 @@ def _cut(text: str, limit: int = MAX_SOURCE) -> str:
     return text if len(text) <= limit else text[:limit] + "\n# ... (truncated)"
 
 
+def relevant_source(source: str, name: str, limit: int = MAX_SOURCE) -> str:
+    """``source`` for a prompt: whole if it fits in ``limit``, else the definition of
+    ``name``, the imports and the top-level definitions it uses, in file order."""
+    if len(source) <= limit:
+        return source
+    body = ast.parse(source).body
+    owner = {n: node for node in body for n in _top_level_names(ast.Module([node], []))}
+    keep = {n for n in body if isinstance(n, ast.Import | ast.ImportFrom)}
+    todo = [name]
+    while todo:
+        node = owner.get(todo.pop())
+        if node is None or node in keep:
+            continue
+        keep.add(node)
+        todo += [n.id for n in ast.walk(node) if isinstance(n, ast.Name)]
+    lines = source.splitlines()
+    parts = []
+    for node in (n for n in body if n in keep):
+        decorators = getattr(node, "decorator_list", [])
+        first = min([node.lineno, *(d.lineno for d in decorators)])
+        parts.append("\n".join(lines[first - 1 : node.end_lineno]))
+    return _cut("\n\n".join(parts), limit) + "\n\n# ... (definitions it does not use are left out)"
+
+
 def _load_module(path: Path, label: str) -> Any:
     """Import a (patched) module file under a fresh private name."""
     safe = re.sub(r"\W", "_", label)
@@ -504,9 +554,23 @@ class UnitTestResult:
     command: str
     returncode: int | None
     output: str
+    errors: tuple[str, ...] = ()  # the first line of each error; it can quote the tests' data
 
     def to_dict(self) -> dict[str, Any]:
-        return dataclasses.asdict(self)
+        return dataclasses.asdict(self) | {"errors": list(self.errors)}
+
+
+def test_errors(output: str) -> tuple[str, ...]:
+    """The first line of each error in pytest's output (at most three)."""
+    lines = output.splitlines()
+    marks = [line.startswith("E  ") for line in lines]
+    first = [
+        lines[i][1:].strip() for i, mark in enumerate(marks) if mark and not (i and marks[i - 1])
+    ]
+    return tuple(dict.fromkeys(_cut_problem(line) for line in first))[:3]
+
+
+test_errors.__test__ = False  # type: ignore[attr-defined]  # a helper, not a pytest test
 
 
 def run_block_tests(worktree: Path, tests: tuple[str, ...]) -> UnitTestResult:
@@ -535,7 +599,10 @@ def run_block_tests(worktree: Path, tests: tuple[str, ...]) -> UnitTestResult:
             False, " ".join(command[1:]), None, f"timed out after {TEST_TIMEOUT}s"
         )
     tail = "\n".join((done.stdout + done.stderr).strip().splitlines()[-40:])
-    return UnitTestResult(done.returncode == 0, " ".join(command[2:]), done.returncode, tail)
+    errors = () if done.returncode == 0 else test_errors(done.stdout)
+    return UnitTestResult(
+        done.returncode == 0, " ".join(command[2:]), done.returncode, tail, errors
+    )
 
 
 @dataclass(frozen=True)
@@ -544,6 +611,7 @@ class ShadowCheck:
     columns: tuple[str, str, str]  # header: metric, live, candidate
     rows: tuple[tuple[str, str, str], ...]
     notes: tuple[str, ...] = ()
+    problems: tuple[str, ...] = ()  # why it did not pass, most important first
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -551,7 +619,13 @@ class ShadowCheck:
             "columns": list(self.columns),
             "rows": [list(r) for r in self.rows],
             "notes": list(self.notes),
+            "problems": list(self.problems),
         }
+
+    def failure(self) -> str:
+        """One line on why it did not pass."""
+        rows = [f"{metric}: {value}" for metric, _, value in self.rows[:4]]
+        return " ".join(self.problems) or "; ".join(rows) + " ".join(self.notes)
 
     def markdown(self) -> str:
         head = "| " + " | ".join(self.columns) + " |"
@@ -601,6 +675,64 @@ def failing_output(g: Any, block: str, run_id: str) -> pd.DataFrame | None:
     return rows if len(records) else None
 
 
+def _cut_problem(text: str) -> str:
+    return text if len(text) <= MAX_PROBLEM else text[: MAX_PROBLEM - 3] + "..."
+
+
+def _redactor(g: Any, block: str, *frames: pd.DataFrame | None) -> Redactor:
+    """Masks the block's redacted columns in failure messages, which go back to the model."""
+    return Redactor(redacted_columns(g.spec, block), frames)
+
+
+def _validation_problems(
+    result: ValidationResult, out: pd.DataFrame, validator: Any, redactor: Redactor
+) -> list[str]:
+    """Why ``out`` failed validation, most common rule first, with one example each."""
+    if result.schema_error is not None:
+        problems = [_cut_problem(redactor.text(result.schema_error))]
+        if isinstance(validator, PanderaValidator):
+            declared = list(validator.schema.columns)
+            problems.append(f"The schema declares the columns {declared}.")
+        return [*problems, f"The new version returned the columns {list(out.columns)}."]
+    problems = []
+    for rule, count in result.bad[RULE_COL].value_counts().head(3).items():
+        example = result.bad.loc[result.bad[RULE_COL] == rule, REASON_COL].iloc[0]
+        problems.append(
+            f"{count} row(s) fail {redactor.text(str(rule))}, for example: "
+            f"{_cut_problem(redactor.text(str(example)))}"
+        )
+    return problems
+
+
+def _undone_rows(g: Any, block: str, inputs: list[pd.DataFrame], good: pd.DataFrame) -> str | None:
+    """How a fix for new data treats the rows the live version already got right.
+
+    Only for a block that returns one row per input row; elsewhere (aggregates) new data
+    legitimately changes old rows. Returns the problem, or None if every such row is
+    still there with the same values.
+    """
+    spec = g.spec.block(block)
+    key = list(spec.merge_key or ())
+    if not key or not inputs or not set(key) <= set(inputs[0].columns):
+        return None
+    try:
+        live = g.version_fn(block, g.active_version(block))(*(i.copy() for i in inputs))
+        if len(live) != len(inputs[0]):
+            return None
+        kept = g.validator_for(block).validate(live).good
+        cmp = compare_rows(kept, good[[c for c in kept.columns if c in good.columns]], key)
+    except Exception:  # the live version cannot run on this data: nothing to protect
+        return None
+    if not cmp.removed and not cmp.changed:
+        return None
+    return (
+        f"Of the {len(kept)} rows the live version already handles, the new version loses "
+        f"{cmp.removed} and changes {cmp.changed}"
+        + (f" (columns: {', '.join(cmp.changed_columns)})" if cmp.changed_columns else "")
+        + ". It must leave them as they are."
+    )
+
+
 def _pct(n: int, d: int) -> str:
     return f"{100 * n / d:.1f}%" if d else "n/a"
 
@@ -616,9 +748,19 @@ def _live_summary(g: Any, block: str, run_id: str) -> tuple[str, int, int]:
 
 
 def check_new_version(
-    g: Any, block: str, run_id: str, version: str, fn: Callable[..., pd.DataFrame]
+    g: Any,
+    block: str,
+    run_id: str,
+    version: str,
+    fn: Callable[..., pd.DataFrame],
+    *,
+    keep_good_rows: bool = False,
 ) -> ShadowCheck:
-    """Run the candidate on the failing run's inputs, as a shadow run would."""
+    """Run the candidate on the failing run's inputs, as a shadow run would.
+
+    ``keep_good_rows``: the live code is not what is wrong, so every row it handled
+    must come out of the candidate unchanged.
+    """
     spec = g.spec.block(block)
     policy = spec.shadow_policy()
     live_label, live_rows, live_bad = _live_summary(g, block, run_id)
@@ -629,25 +771,34 @@ def check_new_version(
         f"live `{live_version}` on {run_id}",
         f"candidate `{version}` (same inputs)",
     )
+    inputs: list[pd.DataFrame] = []
     try:
         inputs = failing_inputs(g, block, run_id)
         call = functools.partial(fn, **spec.params) if spec.params and spec.load is None else fn
-        out = call(*inputs)
+        out = call(*(i.copy() for i in inputs))
         if not isinstance(out, pd.DataFrame):
             raise TypeError(f"returned {type(out).__name__}, not a DataFrame")
     except Exception as exc:
+        error = _cut_problem(_redactor(g, block, *inputs).text(f"{type(exc).__name__}: {exc}"))
         return ShadowCheck(
             False,
             columns,
-            (("outcome", live_label, f"crash: {type(exc).__name__}: {exc}"),),
-            ("The candidate crashed on the failing run's inputs.",),
+            (("outcome", live_label, f"crash: {error}"),),
+            problems=(f"The new version crashed on the failing run's inputs: {error}",),
         )
-    result = g.validator_for(block).validate(out)
+    redactor = _redactor(g, block, *inputs, out)
+    validator = g.validator_for(block)
+    result = validator.validate(out)
     n, bad = len(out), len(result.bad)
     pass_rate = (n - bad) / n if n and result.schema_error is None else 0.0
     assert policy.min_pass_rate is not None
     passed = result.schema_error is None and n > 0 and pass_rate >= policy.min_pass_rate
-    outcome = "PASS" if passed else f"fails ({result.schema_error or 'too many bad rows'})"
+    problems: list[str] = []
+    if not passed:
+        problems = _validation_problems(result, out, validator, redactor)
+    elif keep_good_rows and (undone := _undone_rows(g, block, inputs, result.good)):
+        passed, problems = False, [undone]
+    outcome = "PASS" if passed else f"fails ({problems[0] if problems else 'no rows'})"
     rows = [
         ("outcome", live_label, outcome),
         ("rows out", str(live_rows), str(n)),
@@ -676,7 +827,7 @@ def check_new_version(
             f"`{block}` is {g.status(block).value}, so its shadow runs are in absolute mode: "
             "promotion needs an explicit approval (`guardian shadow promote --approve`)."
         )
-    return ShadowCheck(passed, columns, tuple(rows), tuple(notes))
+    return ShadowCheck(passed, columns, tuple(rows), tuple(notes), tuple(problems))
 
 
 def _as_validator(obj: Any) -> Validator:
@@ -736,7 +887,8 @@ def check_adapter(
             r = validator.validate(out)
             results.append((len(out), len(r.bad), r.schema_error))
         except Exception as exc:
-            results.append((0, 0, f"crash: {type(exc).__name__}: {exc}"))
+            error = _redactor(g, block, df).text(f"{type(exc).__name__}: {exc}")
+            results.append((0, 0, f"crash: {_cut_problem(error)}"))
     (on, ob, oe), (nn, nb, ne) = results
     passed = ne is None and nn > 0 and nb == 0
     rows = (
@@ -768,7 +920,8 @@ class Proposal:
     shadow: ShadowCheck | None = None
     pr_url: str | None = None
     model: str | None = None
-    attempts: int = 0
+    attempts: int = 0  # answers asked for, invalid ones included
+    tries: int = 0  # fixes applied and checked, this one included
     dir: Path | None = None
     ts: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
 
@@ -795,6 +948,7 @@ class Proposal:
             "pr_url": self.pr_url,
             "model": self.model,
             "attempts": self.attempts,
+            "tries": self.tries,
             "ts": self.ts,
             "advisory": True,
         }
@@ -818,13 +972,18 @@ class Proposal:
             target_file=raw["target_file"],
             branch=raw["branch"],
             base=raw["base"],
-            tests=UnitTestResult(**raw["tests"]) if raw.get("tests") else None,
+            tests=(
+                UnitTestResult(**raw["tests"] | {"errors": tuple(raw["tests"].get("errors", ()))})
+                if raw.get("tests")
+                else None
+            ),
             shadow=(
                 ShadowCheck(
                     raw["shadow"]["passed"],
                     tuple(raw["shadow"]["columns"]),
                     tuple(tuple(r) for r in raw["shadow"]["rows"]),
                     tuple(raw["shadow"]["notes"]),
+                    tuple(raw["shadow"].get("problems", ())),
                 )
                 if raw.get("shadow")
                 else None
@@ -832,6 +991,7 @@ class Proposal:
             pr_url=raw["pr_url"],
             model=raw.get("model"),
             attempts=raw.get("attempts", 0),
+            tries=raw.get("tries", 0),
             dir=folder,
             ts=raw.get("ts", ""),
         )
@@ -977,15 +1137,20 @@ def fix_context(
     """What the model needs to write a fix: the live function, the schema module and the
     adapters standing in for the block, plus the names each target module already binds."""
     context: dict[str, Any] = {"block": file_block.name, "live_function": live_ref}
-    module, _, _ = live_ref.partition(":")
+    module, _, live_name = live_ref.partition(":")
     source = _read(repo / module_file(module, repo))
-    context["live_module_source"] = _cut(source)
-    context["live_module_names"] = sorted(_top_level_names(ast.parse(source)))
+    names = _top_level_names(ast.parse(source))
+    n = 1
+    while f"{live_name}_fix{n}" in names:
+        n += 1
+    context["suggested_function_name"] = f"{live_name}_fix{n}"
+    context["live_module_source"] = relevant_source(source, live_name)
+    context["live_module_names"] = sorted(names)
     if file_block.schema:
-        schema_module = file_block.schema.partition(":")[0]
+        schema_module, _, schema_name = file_block.schema.partition(":")
         schema_source = _read(repo / module_file(schema_module, repo))
         context["schema"] = file_block.schema
-        context["schema_module_source"] = _cut(schema_source)
+        context["schema_module_source"] = relevant_source(schema_source, schema_name)
         context["schema_module_names"] = sorted(_top_level_names(ast.parse(schema_source)))
     context["fallback_edges_standing_in"] = [
         {"dependent": d.name, "source": e.source, "adapter": e.adapter}
@@ -1061,49 +1226,107 @@ def propose(
                     f"{plan.dependent!r} has no fallback edge standing in for {block!r}"
                 )
 
-    plan, rejection, attempts = request_fix(
-        bundle, diagnosis, context, client, key=f"{key}:fix", check=check
-    )
-    proposal.attempts = attempts
-    if plan is None:
-        proposal.reasons.append(rejection or "no plan")
-        return _record(g, proposal)
-    proposal.plan, proposal.action = plan, plan.action
-
-    if plan.action == "upstream_note":
-        proposal.status = NOTE
-        _record(g, proposal)
-        assert proposal.dir is not None
-        note = "\n".join(
-            [
-                f"# Note for the owner of the data upstream of `{block}`",
-                "",
-                f"Run `{run_id}`: {diagnosis.summary}",
-                "",
-                plan.note,
-                "",
-                "Evidence: " + ", ".join(f"{i} ({bundle.item(i).title})" for i in plan.evidence),
-                "",
-            ]
+    failed: list[str] = []
+    seen: set[str] = set()
+    last: Proposal | None = None  # the previous fix, which failed its checks
+    for tries in range(1, MAX_FIX_TRIES + 1):
+        plan, rejection, attempts = request_fix(
+            bundle, diagnosis, context, client, key=f"{key}:fix", check=check, failed=failed
         )
-        (proposal.dir / NOTE_FILE).write_text(note, encoding="utf-8", newline="\n")
-        return proposal
+        if last is not None:  # each try is recorded on its own
+            attempts += last.attempts
+            proposal = Proposal(block, run_id, diagnosis.root_cause, REJECTED, model=client.model)
+        repeated = plan is not None and plan.code.strip() in seen
+        if last is not None and (plan is None or repeated):
+            last.attempts = attempts
+            last.reasons.append(
+                "asked for another fix, the model repeated one that had failed"
+                if repeated
+                else f"asked for another fix, the model gave no usable answer: {rejection}"
+            )
+            return _record(g, last)
+        proposal.attempts = attempts
+        if plan is None:
+            proposal.reasons.append(rejection or "no plan")
+            return _record(g, proposal)
+        proposal.plan, proposal.action = plan, plan.action
+        if plan.action == "upstream_note":
+            return _record_note(g, proposal, plan, diagnosis, bundle)
+        seen.add(plan.code.strip())
+        proposal.tries = tries
+        proposal = _apply_and_verify(
+            g,
+            git,
+            repo_root,
+            spec_rel,
+            file_text,
+            file_spec,
+            proposal,
+            plan,
+            diagnosis,
+            bundle,
+            version,
+            live_ref,
+            open_pr=open_pr,
+            github=github,
+        )
+        if proposal.status != FAILED:
+            break
+        failed.append(_failed_fix(g, proposal, plan))
+        last = proposal
+    return proposal
 
-    return _apply_and_verify(
-        g,
-        git,
-        repo_root,
-        spec_rel,
-        file_text,
-        file_spec,
-        proposal,
-        plan,
-        diagnosis,
-        bundle,
-        version,
-        live_ref,
-        open_pr=open_pr,
-        github=github,
+
+def _record_note(
+    g: Any, proposal: Proposal, plan: FixPlan, diagnosis: Diagnosis, bundle: EvidenceBundle
+) -> Proposal:
+    proposal.status = NOTE
+    _record(g, proposal)
+    assert proposal.dir is not None
+    note = "\n".join(
+        [
+            f"# Note for the owner of the data upstream of `{proposal.block}`",
+            "",
+            f"Run `{proposal.run_id}`: {diagnosis.summary}",
+            "",
+            plan.note,
+            "",
+            "Evidence: " + ", ".join(f"{i} ({bundle.item(i).title})" for i in plan.evidence),
+            "",
+        ]
+    )
+    (proposal.dir / NOTE_FILE).write_text(note, encoding="utf-8", newline="\n")
+    return proposal
+
+
+def _failed_fix(g: Any, proposal: Proposal, plan: FixPlan) -> str:
+    """What the model is told about a fix that failed: its code and what went wrong.
+
+    The unit tests' output is reduced to the first line of each error, or to its type
+    when the pipeline redacts columns: it can quote the tests' own rows, whose values
+    Guardian does not know. The shadow run's messages say more anyway, and redacted
+    columns are masked here like everywhere else in a prompt.
+    """
+    frames: list[pd.DataFrame | None] = []
+    with contextlib.suppress(GuardianError):
+        frames += failing_inputs(g, proposal.block, proposal.run_id)
+    with contextlib.suppress(GuardianError):
+        frames.append(failing_output(g, proposal.block, proposal.run_id))
+    redactor = _redactor(g, proposal.block, *frames)
+    reasons = list(proposal.reasons)
+    if redactor.columns and proposal.tests is not None and not proposal.tests.passed:
+        types = (e.partition(":")[0] for e in proposal.tests.errors)
+        named = [t for t in dict.fromkeys(types) if t.replace(".", "").isidentifier()]
+        reasons = [
+            f"unit tests failed: {', '.join(named) or 'no details'}"
+            if r.startswith("unit tests failed")
+            else r
+            for r in reasons
+        ]
+    problems = "\n".join(f"- {redactor.text(r)}" for r in reasons)
+    return (
+        f"<failed_fix action={plan.action!r} name={plan.name!r}>\n{plan.code.strip()}\n"
+        f"</failed_fix>\n<problems>\n{problems}\n</problems>"
     )
 
 
@@ -1218,7 +1441,14 @@ def _apply_and_verify(
             loaded = _load_module(target, f"{block}_{plan.name}")
             obj = getattr(loaded, plan.name)
             if plan.action == "new_version":
-                proposal.shadow = check_new_version(g, block, proposal.run_id, version, obj)
+                proposal.shadow = check_new_version(
+                    g,
+                    block,
+                    proposal.run_id,
+                    version,
+                    obj,
+                    keep_good_rows=diagnosis.root_cause != "code_bug",
+                )
             elif plan.action == "schema_update":
                 proposal.shadow = check_schema(g, block, proposal.run_id, plan.name, obj)
             else:
@@ -1228,13 +1458,10 @@ def _apply_and_verify(
                 False, ("metric", "live", "candidate"), (), (f"could not run: {exc}",)
             )
         if not proposal.tests.passed:
-            proposal.reasons.append("unit tests failed: " + proposal.tests.output[-500:])
+            errors = " | ".join(proposal.tests.errors) or proposal.tests.output[-500:]
+            proposal.reasons.append(f"unit tests failed: {errors}")
         if not proposal.shadow.passed:
-            proposal.reasons.append(
-                "shadow run did not pass validation: "
-                + "; ".join(f"{m}: {c}" for m, _, c in proposal.shadow.rows[:4])
-                + " ".join(proposal.shadow.notes)
-            )
+            proposal.reasons.append(f"shadow run did not pass: {proposal.shadow.failure()}")
         if proposal.reasons:
             proposal.status = FAILED
             return _record(g, proposal)

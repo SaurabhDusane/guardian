@@ -611,7 +611,9 @@ def drift_cmd(
 
 
 ProviderOption = typer.Option(
-    None, "--provider", help="LLM provider: anthropic or fake (default: $GUARDIAN_LLM_PROVIDER)."
+    None,
+    "--provider",
+    help="LLM provider: anthropic, ollama or fake (default: $GUARDIAN_LLM_PROVIDER).",
 )
 ModelOption = typer.Option(None, "--model", help="Model name (default: $GUARDIAN_LLM_MODEL).")
 FakeResponsesOption = typer.Option(
@@ -786,8 +788,9 @@ app.add_typer(eval_app, name="eval")
 RealOption = typer.Option(
     False,
     "--real",
-    help="Call the real model (costs money). Needs GUARDIAN_LLM_MODEL and the API key "
-    "variable (ANTHROPIC_API_KEY, or the one named by GUARDIAN_LLM_API_KEY_ENV).",
+    help="Call the real model (a paid API unless the provider is ollama). Needs "
+    "GUARDIAN_LLM_MODEL and, for a paid API, the API key variable (ANTHROPIC_API_KEY, or the "
+    "one named by GUARDIAN_LLM_API_KEY_ENV).",
 )
 DryRunOption = typer.Option(
     False, "--dry-run", help="Print the cases, estimated tokens and cost, then exit."
@@ -843,8 +846,8 @@ def _eval_client(real: bool, config: LLMConfig) -> LLMClient:
         return make_real_client(config)
     if config.provider in REAL_PROVIDERS:
         raise LLMConfigError(
-            f"{ENV_PROVIDER}={config.provider} calls a real, paid model: pass --real to "
-            "confirm (and --dry-run first to see the estimated cost)"
+            f"{ENV_PROVIDER}={config.provider} calls a real model: pass --real to "
+            "confirm (and --dry-run first to see the calls, tokens and estimated cost)"
         )
     if config.provider is None:
         raise LLMConfigError(
@@ -879,12 +882,13 @@ def _run_eval_command(
     model: str | None,
     fake_responses: Path | None,
     repo: Path | None = None,
+    new_data: bool = False,
 ) -> None:
     import os
     import tempfile
 
     from guardian.agent import eval as agent_eval
-    from guardian.agent.diagnose import FakeClient, RecordingClient
+    from guardian.agent.diagnose import REAL_PROVIDERS, FakeClient, RecordingClient
     from guardian.agent.metering import MeteredClient, Prices, ResponseCache, default_cache_dir
 
     spec_path = find_spec(spec)
@@ -893,7 +897,7 @@ def _run_eval_command(
         prices = Prices.from_env(input_per_mtok=price_input, output_per_mtok=price_output)
         fault_types = ["code_bug"] if command == "propose" else _split(faults) or None
         if command == "propose" and _split(faults) not in ([], ["code_bug"]):
-            raise ValueError("eval propose runs on code_bug cases only")
+            raise ValueError("eval propose runs on code_bug cases, or on new data (--new-data)")
         pairs = agent_eval.plan_cases(
             pipeline,
             blocks=blocks or None,
@@ -926,12 +930,32 @@ def _run_eval_command(
     filters = {
         "blocks": blocks or [],
         "roles": _split(roles),
-        "faults": fault_types or [],
+        "faults": ["new_data"] if new_data else fault_types or [],
         "max_cases": max_cases,
     }
     with tempfile.TemporaryDirectory(prefix=f"guardian-eval-{command}-") as tmp:
-        console.print(f"Generating {len(pairs)} case(s) (seed {seed})...")
-        cases = agent_eval.generate_cases(pipeline, workdir or Path(tmp), pairs=pairs, seed=seed)
+        if new_data:
+            console.print("Generating the new-data cases...")
+            try:
+                cases = agent_eval.generate_new_data_cases(
+                    pipeline,
+                    workdir or Path(tmp),
+                    blocks=blocks or None,
+                    roles=_split(roles) or None,
+                    max_cases=max_cases,
+                    seed=seed,
+                )
+            except ValueError as exc:
+                console.print(f"[red]{escape(str(exc))}[/red]")
+                raise typer.Exit(code=2) from exc
+            if not cases:
+                console.print("[red]No cases match the filters.[/red]")
+                raise typer.Exit(code=2)
+        else:
+            console.print(f"Generating {len(pairs)} case(s) (seed {seed})...")
+            cases = agent_eval.generate_cases(
+                pipeline, workdir or Path(tmp), pairs=pairs, seed=seed
+            )
         if dry_run:
             expected = expected_output or int(
                 os.environ.get(ENV_EST_OUTPUT_TOKENS) or DEFAULT_EST_OUTPUT_TOKENS
@@ -968,6 +992,13 @@ def _run_eval_command(
             seed=seed,
             filters=filters,
             repo=spec_path.parent,
+            llm={
+                "provider": config.provider or REAL_PROVIDERS[0],
+                "thinking": config.thinking,
+                "max_tokens": config.max_tokens,
+            }
+            if real
+            else None,
         )
         console.print(
             f"{'Diagnosing' if command == 'diagnose' else 'Proposing fixes for'} "
@@ -989,7 +1020,7 @@ def _run_eval_command(
                 prices=prices,
                 meta=meta,
             )
-    agent_eval.write_report(out, command, report.to_dict())
+    agent_eval.write_report(out, "propose_new_data" if new_data else command, report.to_dict())
     if recorder and record:
         recorder.save(record)
         console.print(f"Recorded answers: {record}")
@@ -1003,12 +1034,22 @@ def _run_eval_command(
         for fault, (c, n) in report.by_fault().items():
             console.print(f"  {fault}: {c}/{n}")
     else:
-        ok = sum(r.promoted for r in report.results)
+        ok = sum(r.ok for r in report.results)
         console.print(f"fix success {ok}/{len(report.results)} ({report.success_rate:.1%})")
+        if new_data:
+            console.print(
+                "  new formats fixed, with the exact output: {}/{}".format(*data["fixed"])
+            )
+            console.print("  lost data left alone: {}/{}".format(*data["left_alone"]))
         for role, (c, n) in report.by_role().items():
             console.print(f"  {role}: {c}/{n}")
         for reason, n in report.failures().items():
             console.print(f"  failed: {escape(reason)}: {n}")
+        if agent_eval.NO_ANSWER in report.failures():
+            console.print(
+                "[yellow]Not a full result: the model did not answer every case. Run the same "
+                "command again; answers so far are cached.[/yellow]"
+            )
     usage = data["usage"]
     cost = usage["cost_usd"]
     console.print(
@@ -1089,6 +1130,12 @@ def eval_propose_cmd(
     faults: list[str] | None = typer.Option(
         None, "--faults", "--fault-type", help="Accepted for symmetry; only code_bug is valid."
     ),
+    new_data: bool = typer.Option(
+        False,
+        "--new-data",
+        help="Score fixes for data that arrives in a form the pipeline has never seen, "
+        "instead of injected code bugs.",
+    ),
     max_cases: int | None = MaxCasesOption,
     seed: int = SeedOption,
     repeats: int = RepeatsOption,
@@ -1108,10 +1155,11 @@ def eval_propose_cmd(
     model: str | None = ModelOption,
     fake_responses: Path | None = FakeResponsesOption,
 ) -> None:
-    """Score the agent's fixes for injected code bugs (dry run, never GitHub).
+    """Score the agent's fixes for injected code bugs or new data (dry run, never GitHub).
 
-    For every code_bug case the agent diagnoses and proposes a fix (always a dry run:
-    GitHub is never touched); a fix succeeds when it then passes shadow promotion.
+    For every case the agent diagnoses and proposes a fix (always a dry run: GitHub is
+    never touched); a fix succeeds when it then passes shadow promotion. With --new-data
+    the block's output must also be exactly right afterwards.
     Uses recorded answers (--provider fake) unless --real is given.
     """
     _run_eval_command(
@@ -1120,6 +1168,7 @@ def eval_propose_cmd(
         dry_run=dry_run, no_cache=no_cache, cache_dir=cache_dir, price_input=price_input,
         price_output=price_output, expected_output=expected_output, record=record,
         provider=provider, model=model, fake_responses=fake_responses, repo=repo,
+        new_data=new_data,
     )  # fmt: skip
 
 

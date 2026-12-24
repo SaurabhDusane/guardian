@@ -911,6 +911,11 @@ The model must return JSON with four fields:
 With the Anthropic client this shape is enforced as a JSON-schema structured output.
 Guardian still validates every answer:
 
+- **An answer that goes against what Guardian measured** gets one second look. Whether
+  the block's code changed and whether its output's structure did are facts in the
+  bundle, not opinions, so "the data drifted" is questioned when the code changed too.
+  The model can change its answer or keep it: a harmless edit can land on the day the
+  data goes bad. `first_answer` records what it said before.
 - **Invalid JSON or a malformed answer** is retried once. If it fails again, the
   diagnosis is downgraded to `unknown` and the reason is recorded.
 - **A claim that cites an ID not in the bundle**, or cites nothing, gets the whole
@@ -928,14 +933,26 @@ The provider, model and key come from the environment, never from code:
 
 | variable | meaning |
 |---|---|
-| `GUARDIAN_LLM_PROVIDER` | `anthropic`, or `fake` to replay recorded answers |
+| `GUARDIAN_LLM_PROVIDER` | `anthropic`, `ollama` for a model on your own machine, or `fake` to replay recorded answers |
 | `GUARDIAN_LLM_MODEL` | model name passed to the provider |
-| `GUARDIAN_LLM_API_KEY_ENV` | name of the variable holding the key (default `ANTHROPIC_API_KEY`) |
+| `GUARDIAN_LLM_API_KEY_ENV` | name of the variable holding the key (default `ANTHROPIC_API_KEY`); not used by `ollama` |
+| `GUARDIAN_LLM_BASE_URL` | where Ollama listens (default `http://127.0.0.1:11434`) |
 | `GUARDIAN_LLM_FAKE_RESPONSES` | recordings file for the `fake` provider |
 | `GUARDIAN_LLM_MAX_TOKENS`, `GUARDIAN_LLM_THINKING` | optional (defaults `16000`, adaptive thinking `on`) |
 
 The Anthropic client uses the official SDK, an optional extra: `uv sync --extra agent`.
 The `--provider`, `--model` and `--fake-responses` flags override the variables.
+
+**Without an API key.** With `ollama`, the evidence stays on the machine Ollama runs on, and
+no key or extra is needed. Small models think for a long time, so on a machine without a
+graphics card switch that off:
+
+```bash
+ollama pull qwen3.5:4b
+export GUARDIAN_LLM_PROVIDER=ollama GUARDIAN_LLM_MODEL=qwen3.5:4b
+export GUARDIAN_LLM_THINKING=off GUARDIAN_LLM_MAX_TOKENS=4096
+guardian diagnose b6_enrich
+```
 
 **Automatic diagnosis.** Add `auto_diagnose: true` to a block to diagnose it after every
 ROLLBACK. This works in both runners: the hook lives in core and is called from
@@ -1042,6 +1059,7 @@ uv run guardian eval diagnose --dry-run --repeats 3     # cases, tokens and cost
 uv run guardian eval diagnose --real --repeats 3
 uv run guardian eval propose --dry-run
 uv run guardian eval propose --real
+uv run guardian eval propose --new-data --real          # harder: nothing to restore
 uv run python bench/update_readme.py                    # fills the table below
 ```
 
@@ -1050,8 +1068,8 @@ variables.
 
 | option | what it does |
 |---|---|
-| `--real` | use the real model (the only way to make paid calls) |
-| `--dry-run` | print the number of cases, the estimated input and output tokens (expected, and an upper bound with every call retried at `max_tokens`) and the estimated cost, then exit without calling anything. Prices come from `GUARDIAN_LLM_PRICE_*_PER_MTOK` or `--price-input` / `--price-output`; they are never hardcoded. Input tokens are estimated from the exact prompts at 3.5 characters per token; output from `--expected-output-tokens` (default 2000 per call, thinking included) |
+| `--real` | use the real model (the only way to make paid calls; `ollama` needs it too) |
+| `--dry-run` | print the number of cases, the estimated input and output tokens (expected, and an upper bound with every possible retry, at `max_tokens`) and the estimated cost, then exit without calling anything. Prices come from `GUARDIAN_LLM_PRICE_*_PER_MTOK` or `--price-input` / `--price-output`; they are never hardcoded. Input tokens are estimated from the exact prompts at 3.5 characters per token; output from `--expected-output-tokens` (default 2000 per call, thinking included) |
 | `--max-cases N`, `--roles R`, `--faults F`, `--block B` | narrow the cases. `--max-cases` keeps a sample drawn with `--seed` (default 0), and the seed also drives fault injection, so the same arguments always give the same cases |
 | `--repeats K` | run every case K times and report agreement across repeats |
 | `--no-cache`, `--cache-dir` | with `--real`, every answer is stored on disk (default `.guardian/llm-cache`, or `$GUARDIAN_LLM_CACHE_DIR`), keyed by model, prompt hash and repeat number. A re-run or an interrupted run resumed later pays only for calls it has not made yet, and `--dry-run` counts only those. `--no-cache` calls the model again (and stores the new answers) |
@@ -1071,11 +1089,12 @@ It reports:
 - median latency, total tokens and cost (total, and paid in this run);
 - with `--repeats`, the agreement across repeats.
 
-`guardian eval propose` runs only on `code_bug` cases and always as a dry run: it never
-opens a pull request or touches GitHub. It reports the fix-success rate (the proposed
-version passes shadow promotion), overall and by role, with every failure reason.
+`guardian eval propose` runs on `code_bug` cases, or with `--new-data` on data in a form
+the pipeline has never seen, and always as a dry run: it never opens a pull request or
+touches GitHub. It reports the fix-success rate (see [Fix success](#fix-success)), overall
+and by role, with every failure reason.
 
-Both commands write their own section of `bench/agent_eval.json`. The Markdown next to
+Each command writes its own section of `bench/agent_eval.json`. The Markdown next to
 it, `bench/agent_eval.md`, is rendered from that JSON and includes the model name, date,
 git commit, case count and repeats, with a note that every number comes from synthetic
 injected faults. Real-mode redaction works the same way as elsewhere: prompts are built
@@ -1098,9 +1117,42 @@ check:
 `bench/agent_eval.json`. It refuses sections produced from recorded answers.
 
 <!-- agent-eval:start -->
-_Not recorded yet: nothing here comes from a real model until the commands above have
-been run with `--real`._
+Diagnosis: model `qwen3.5:4b` (Ollama, thinking off), 2026-12-24, commit `1f222e6424`, 32 cases x 1 repeat(s). Fixes: model `qwen3.5:4b` (Ollama, thinking off), 2026-12-24, commit `1f222e6424`, 8 code_bug cases x 1 repeat(s), dry run. New data: model `qwen3.5:4b` (Ollama, thinking off), 2026-12-24, commit `1f222e6424`, 10 cases x 1 repeat(s), dry run. All numbers come from synthetic faults injected into the demo pipeline's generated data (one fault type per case, labeled by construction), not from real incidents.
+
+| Measurement | Result |
+|---|---|
+| Diagnosis accuracy | **100.0% (32/32)** |
+| The same cases by a rule on two measured facts, no model | 100.0% (32/32) |
+| Accuracy on code_bug faults | 100.0% (8/8) |
+| Accuracy on corrupt_rows faults | 100.0% (8/8) |
+| Accuracy on null_burst faults | 100.0% (8/8) |
+| Accuracy on schema_drift faults | 100.0% (8/8) |
+| Answers rejected for citing nonexistent evidence | 0.0% (0/32) |
+| Expected calibration error | 0.034 |
+| Diagnosis: median latency per case | 302.3332 s |
+| Diagnosis: tokens and cost | 358,196 in / 9,429 out, no API cost |
+| Fix success (passes shadow promotion) | **100.0% (8/8)** |
+| Fixes that give exactly the original code's output | 100.0% (8/8) |
+| Fixes: tokens and cost | 231,144 in / 4,840 out, no API cost |
+| New formats fixed, with the exact output | **12.5% (1/8)** |
+| Lost data left alone | 100.0% (2/2) |
+| New data: failure reasons | a note instead of a fix: 1; no usable fix plan: 2; unit tests failed: 4 |
+| New data: tokens and cost | 420,411 in / 20,562 out, no API cost |
 <!-- agent-eval:end -->
+
+How to read these numbers:
+
+- **Diagnosis is an easy test here.** Each synthetic fault leaves its own trace in two
+  measured facts: did the code change, and did the output's structure? A rule on those two,
+  with no model, is scored on the same cases in the table. What the model adds is the
+  explanation and its evidence, not a better guess.
+- **The code_bug fixes can mostly be copied.** The last good code is in the evidence, so
+  restoring it is often the right fix, and undoing the change by hand would do as well.
+- **New data is the harder test,** because there is no earlier code to copy.
+- **The agent was improved on these same cases.** On its first run it got 30 of 32 diagnoses
+  and 6 of 8 fixes (5 with the exact output). Its failures led to the second look and the
+  second try, so the scores above are not from unseen cases. The new-data score is a first run.
+- The sets are small, so one case moves a score by several points.
 
 ## Self-healing loop
 
@@ -1139,9 +1191,13 @@ fit the diagnosed root cause:
 | root cause | allowed fix |
 |---|---|
 | `code_bug` | `new_version`: a new function, added to the block's `versions` as `fix1`, `fix2`, … |
-| `schema_change` | `schema_update` (a new schema object the block points to) or `adapter_update` (a new adapter on a fallback edge standing in for the block) |
-| `upstream_data_drift` | `schema_update`, or `upstream_note`: a note for the upstream owner, no code |
+| `schema_change` | `new_version`, `schema_update` (a new schema object the block points to) or `adapter_update` (a new adapter on a fallback edge standing in for the block) |
+| `upstream_data_drift` | `new_version`, `schema_update`, or `upstream_note`: a note for the upstream owner, no code |
 | `unknown` | nothing: no fix is proposed |
+
+When the code is not what broke, a `new_version` is for data that is valid but arrives in
+a form the code cannot read yet, such as a new date format. It must leave every row the
+live version already handled exactly as it was.
 
 The plan is checked like a diagnosis:
 
@@ -1172,6 +1228,11 @@ branch:
    variable named by `GUARDIAN_GITHUB_TOKEN_ENV`; the repository comes from the
    `origin` remote or `GUARDIAN_GITHUB_REPO`. Otherwise the attempt is recorded as
    `failed` with its reasons. The default is `--dry-run`: GitHub is never touched.
+5. **Try again.** A fix that fails goes back to the model with its code and the reasons,
+   and the model can answer with another one: at most three fixes in all, and the same
+   fix twice ends it. Error messages can quote data, so redacted columns are masked in
+   them too, also when a printed table cut them short. The unit tests can quote rows of
+   their own, so with redacted columns only the type of each of their errors is sent.
 
 Everything lands in `.guardian/proposals/<block>/<run_id>/`: `proposal.json`,
 `patch.diff`, `pr_body.md` (or `note.md`) and a copy of the patched file. Every attempt
@@ -1246,12 +1307,28 @@ into every block and runs the whole loop for each case:
    harness plays, on a scratch copy of the case for every repeat.
 
 It reports the fraction of proposals whose new version passes shadow promotion,
-overall and by DAG role. It also groups failures by reason: misdiagnosed, diagnosis not
-trusted, no usable plan, unit tests failed, shadow check failed, or promotion refused.
-It runs against a real model only with `--real`, and it never touches GitHub. Options,
-cost control and the report file are described under "Running it against a real model"
-above. In pytest it runs against FakeClient only. The tests script a broken fix and a
-misdiagnosis, and check the metric against an independent tally.
+overall and by DAG role, and how many of those then give exactly the output of the
+original code: passing validation does not prove that the values are right. It also groups
+failures by reason: misdiagnosed, diagnosis not trusted, no usable plan, unit tests failed,
+shadow check failed, promotion refused, or no answer from the model. An outage never counts
+as a good decision, and the command says when a result is incomplete.
+
+These cases can be fixed by copying: the last good code is in the evidence. The harder set,
+`guardian eval propose --new-data`, has nothing to copy. No code changes; the source starts
+sending half its rows (or, for a renamed column, all of them) in a form the pipeline has
+never seen, defined in `guardian/demo/new_data.py`:
+
+- eight new formats, such as dates in milliseconds, `62.73 USD`, or `DEU` for Germany. A
+  fix counts only if it is promoted **and** the block then gives exactly the output it gave
+  for the same orders in the old form;
+- two cases of lost data (`N/A`, `Unknown`), where no code can bring the values back. There
+  the agent does well by not having a fix ready.
+
+Both run against a real model only with `--real`, and never touch GitHub. Options, cost
+control and the report file are described under "Running it against a real model" above. In
+pytest they run against FakeClient only. The tests script broken fixes, a misdiagnosis and a
+fix that guesses a value wrong, check the metric against an independent tally, and prove
+with fixes written by hand that all eight new formats can be repaired exactly.
 
 ### What the agent is NOT allowed to do
 

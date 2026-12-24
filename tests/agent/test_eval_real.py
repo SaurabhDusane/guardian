@@ -17,10 +17,12 @@ from guardian.agent.diagnose import (
     LLMConfig,
     LLMConfigError,
     LLMRequest,
+    OllamaClient,
     Usage,
     build_prompt,
     make_real_client,
 )
+from guardian.agent.evidence import REDACTED
 from guardian.agent.metering import (
     ENV_PRICE_INPUT,
     ENV_PRICE_OUTPUT,
@@ -35,7 +37,7 @@ from guardian.runner.cli import app
 
 from ..helpers.project_repo import SPEC_REL, repo_state
 from ..helpers.roles import representative
-from .helpers import SPEC, answer, broken_fix, revert_fix
+from .helpers import SPEC, answer, broken_fix, fix_answer, live_function, revert_fix
 
 NO_LLM_ENV = {
     "ANTHROPIC_API_KEY": None,
@@ -94,6 +96,15 @@ def test_real_mode_builds_the_real_client_without_calling_it() -> None:
     assert isinstance(client, AnthropicClient) and client.model == "some-model"
 
 
+def test_real_mode_needs_no_key_for_ollama() -> None:
+    env = {"GUARDIAN_LLM_PROVIDER": "ollama", "GUARDIAN_LLM_MODEL": "local-model"}
+    client = make_real_client(LLMConfig.from_env(env), env=env)
+    assert isinstance(client, OllamaClient) and client.model == "local-model"
+    with pytest.raises(LLMConfigError) as err:
+        make_real_client(LLMConfig(provider="ollama"), env={})
+    assert "GUARDIAN_LLM_MODEL" in str(err.value) and "API_KEY" not in str(err.value)
+
+
 def test_cli_calls_a_real_model_only_with_real(tmp_path) -> None:
     out = tmp_path / "agent_eval.md"
     runner = CliRunner()
@@ -101,10 +112,11 @@ def test_cli_calls_a_real_model_only_with_real(tmp_path) -> None:
     assert missing.exit_code == 1
     assert "GUARDIAN_LLM_MODEL" in missing.output and "ANTHROPIC_API_KEY" in missing.output
 
-    configured = {**NO_LLM_ENV, "GUARDIAN_LLM_PROVIDER": "anthropic", "GUARDIAN_LLM_MODEL": "m"}
-    for command in ("diagnose", "propose"):
-        refused = runner.invoke(app, ["eval", command, "--out", str(out)], env=configured)
-        assert refused.exit_code == 1 and "--real" in refused.output
+    for provider in ("anthropic", "ollama"):
+        configured = {**NO_LLM_ENV, "GUARDIAN_LLM_PROVIDER": provider, "GUARDIAN_LLM_MODEL": "m"}
+        for command in ("diagnose", "propose"):
+            refused = runner.invoke(app, ["eval", command, "--out", str(out)], env=configured)
+            assert refused.exit_code == 1 and "--real" in refused.output
     assert not out.exists()
 
 
@@ -174,7 +186,7 @@ def test_the_cache_serves_reruns_and_keeps_repeats_apart(tmp_path, source_cases)
     # --no-cache calls the model again (and stores the fresh answers).
     third = FakeClient({c.case_id: wrong(c) for c in source_cases}, model="m")
     agent_eval.run_eval(source_cases, MeteredClient(third, cache=cache, read_cache=False))
-    assert len(third.calls) == n
+    assert len(third.calls) == 2 * n  # a wrong answer goes against the evidence: asked twice
     fourth = FakeClient({}, model="m")
     rerun = agent_eval.run_eval(source_cases, MeteredClient(fourth, cache=cache))
     assert fourth.calls == [] and rerun.accuracy == 0.0  # the fresh (wrong) answers
@@ -265,7 +277,7 @@ def test_dry_run_counts_only_calls_not_in_the_cache(tmp_path, source_cases) -> N
     n = len(source_cases)
     assert (before.calls, before.cached_calls) == (2 * n, 0)
     assert before.input_tokens > 0 and before.output_tokens == 2 * n * 1000
-    assert before.output_upper == 2 * 2 * n * 8000
+    assert before.output_upper == 3 * 2 * n * 8000  # retried once, plus a second look
     assert prices.cost(before.input_tokens, before.output_tokens) == pytest.approx(
         before.to_dict()["cost_usd"], abs=1e-4
     )
@@ -355,7 +367,9 @@ def test_propose_eval_is_a_dry_run_with_failure_reasons(
     assert by_block[(broken, 0)].failure in (agent_eval.TESTS_FAILED, agent_eval.SHADOW_FAILED)
     assert report.failures() == {by_block[(broken, 0)].failure: 2}
     assert report.agreement()["unanimous"] == 2
-    assert report.to_dict()["usage"]["calls"] == 2 * 2 * 2  # diagnosis + fix, per repeat
+    # Per repeat: a diagnosis and a fix each, and one more request after the broken fix.
+    assert report.to_dict()["usage"]["calls"] == 2 * (2 * 2 + 1)
+    assert by_block[(good, 0)].exact is True and by_block[(good, 0)].tries == 1
     assert "## Failure reasons" in report.to_markdown()
 
 
@@ -370,7 +384,8 @@ def test_misdiagnosed_code_bugs_fail_before_any_fix(tmp_path, project_repo, sour
     # The agent may still propose a fix for the cause it diagnosed (e.g. a schema
     # update); the eval scores it as a misdiagnosis whatever that proposal is.
     keys = [r.key for r in client.calls]
-    assert keys[0] == case.case_id and set(keys[1:]) <= {f"{case.case_id}:fix"}
+    assert keys[:2] == [case.case_id] * 2  # the code changed, so the answer is questioned
+    assert set(keys[2:]) <= {f"{case.case_id}:fix"}
 
 
 # ------------------------------------------------------------------ redaction
@@ -426,3 +441,42 @@ def test_no_redacted_value_ever_reaches_a_cached_prompt(tmp_path, project_repo) 
         sent = entry["system"] + entry["prompt"]
         leaked = sorted(v for v in values if v in sent)
         assert not leaked, (entry["key"], leaked[:5])
+
+
+def test_no_redacted_value_reaches_the_model_through_a_failed_fix(tmp_path, project_repo) -> None:
+    """A failed fix goes back with its error messages, and those can quote the data: here
+    one crashes on an email address and one returns broken ones."""
+    block = next(b.name for b in SPEC.blocks if b.redact_columns and b.inputs)
+    checked = SPEC.block(block).redact_columns[-1]  # the one the block's schema checks
+    fn = live_function(SPEC, block)
+    crash = (
+        f"def leak_1(df):\n    text = df[{checked!r}].dropna().astype(str)\n"
+        "    raise ValueError('cannot handle ' + ', '.join(text.head(3)))\n"
+    )
+    broken = (
+        f"def leak_2(df):\n    out = {fn}(df)\n"
+        f"    out[{checked!r}] = '<' + out[{checked!r}].astype('string') + '>'\n    return out\n"
+    )
+    fixes = [
+        fix_answer("new_version", "leak_1", crash),
+        fix_answer("new_version", "leak_2", broken),
+        revert_fix(SPEC, block),
+    ]
+    cases = agent_eval.generate_cases(SPEC, tmp_path / "cases", pairs=[(block, "code_bug")])
+    key = cases[0].case_id
+    client = FakeClient({key: answer("code_bug"), f"{key}:fix": fixes})
+    report = agent_eval.run_fix_eval(
+        cases, client, spec=SPEC, spec_path=project_repo / SPEC_REL, workdir=tmp_path / "fx"
+    )
+    assert report.results[0].promoted and report.results[0].tries == 3
+    last = client.calls[-1].prompt
+    assert "ValueError: cannot handle" in last and "row(s) fail" in last  # the reasons are there
+    assert REDACTED in last[last.index("<failed_fix") :]
+    values = _redacted_values(tmp_path / "cases" / "baseline", SPEC)
+    for request in client.calls:
+        leaked = sorted(v for v in values if v in request.prompt)
+        assert not leaked, leaked[:5]
+    # Nor a piece of one: pytest prints the tests' own rows, with long values cut short.
+    ends = {v[-8:] for v in values}
+    failed = last[last.index("<failed_fix") :]
+    assert "unit tests failed: " in failed and not [e for e in ends if e in failed]

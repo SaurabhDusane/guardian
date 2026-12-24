@@ -146,6 +146,7 @@ def agent_report() -> dict:
             "repeats": 3,
             "answers": 96,
             "correct": 90,
+            "rule_correct": 96,
             "by_fault": {"schema_drift": [24, 24], "code_bug": [18, 24]},
             "rejected_bad_citation": 2,
             "expected_calibration_error": 0.0412,
@@ -170,6 +171,7 @@ def test_agent_table_quotes_the_eval(agent_report) -> None:
     table = update_readme.agent_table(agent_report)
     assert "model `the-model`" in table and "`abcdef1234`" in table and "Synthetic" in table
     assert "| Diagnosis accuracy | **93.8% (90/96)** |" in table
+    assert "| The same cases by a rule on two measured facts, no model | 100.0% (96/96) |" in table
     assert "| Accuracy on code_bug faults | 75.0% (18/24) |" in table
     assert "| Answers rejected for citing nonexistent evidence | 2.1% (2/96) |" in table
     assert "| Expected calibration error | 0.041 |" in table
@@ -177,6 +179,18 @@ def test_agent_table_quotes_the_eval(agent_report) -> None:
     assert "120,000 in / 30,000 out, $0.81" in table
     assert "| Fix success (passes shadow promotion) | **75.0% (6/8)** |" in table
     assert "unit tests failed: 2" in table and "cost unknown (no prices)" in table
+
+
+def test_agent_table_includes_new_data_and_exact_output(agent_report) -> None:
+    fix = agent_report["propose"] | {"exact": [5, 8], "after_a_failed_try": 1}
+    new = {**fix, "cases": 10, "attempts": 10, "fixed": [6, 8], "left_alone": [2, 2]}
+    table = update_readme.agent_table({**agent_report, "propose": fix, "propose_new_data": new})
+    assert "| Fixes that give exactly the original code's output | 62.5% (5/8) |" in table
+    assert "| Fixes promoted after an earlier one failed its checks | 1 |" in table
+    assert "| New formats fixed, with the exact output | **75.0% (6/8)** |" in table
+    assert "| Lost data left alone | 100.0% (2/2) |" in table and "10 cases x" in table
+    fake = {"propose_new_data": {**new, "meta": {**new["meta"], "real_model": False}}}
+    assert update_readme.not_real(fake) == ["propose_new_data"]
 
 
 def test_agent_table_fills_the_readme_and_refuses_fake_answers(
