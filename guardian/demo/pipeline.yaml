@@ -15,8 +15,9 @@
 # `auto_diagnose: true` to a block to diagnose it automatically after a ROLLBACK
 # (needs GUARDIAN_LLM_PROVIDER and GUARDIAN_LLM_MODEL; it never fails a run).
 #
-# b6_enrich also opts into statistical drift detection (`drift`): output that passes
-# its schema but no longer looks like its last promoted snapshots is a soft failure.
+# Statistical drift detection (`drift`): output that passes its schema but no longer looks
+# like the block's last promoted snapshots is a soft failure. It is on for the source, for
+# b6 and the block its fallback reads (b5), and for the final tables (b7, b8).
 #
 # Every block declares its unit tests (`tests`): a proposed fix must pass them, plus a
 # shadow run, before the agent may open a pull request (`guardian propose <block>`).
@@ -36,6 +37,7 @@ blocks:
     active: v1
     merge_key: [order_id]
     redact_columns: [email]
+    drift: true
     schema: demo.schemas:RawSchema
     quarantine_threshold: 0.2
     params:
@@ -81,6 +83,7 @@ blocks:
     active: v1
     merge_key: [order_id]
     inputs: [b4_clean]
+    drift: true
     schema: demo.schemas:NormalizedSchema
     quarantine_threshold: 0.1
 
@@ -106,6 +109,7 @@ blocks:
     active: v1
     merge_key: [customer_id]
     inputs: [b5_normalize]
+    drift: true
     schema: demo.schemas:CustomerSchema
     quarantine_threshold: 0.1
     annotate_quality: true  # opt-in: adds _guardian_quality (FRESH/STALE/FALLBACK)
@@ -115,6 +119,7 @@ blocks:
     fn: demo.blocks:aggregate
     merge_key: [order_date, region, segment]
     inputs: [b6_enrich]
+    drift: true
     schema: demo.schemas:AggregateSchema
     quarantine_threshold: 0.0
     fallbacks:

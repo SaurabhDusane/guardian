@@ -543,19 +543,33 @@ class Guardian:
         return decision
 
     def drift_reference(self, block: str, run_id: str) -> list[tuple[str, pd.DataFrame]]:
-        """The block's last ``drift.window`` promoted run snapshots before ``run_id``."""
+        """The block's last ``drift.window`` promoted run snapshots before ``run_id``.
+
+        Snapshots built from a fallback are left out: they are not what the block normally
+        produces.
+        """
         policy = self.spec.block(block).drift
         window = policy.window if policy is not None else 0
         runs = [
             r.run_id
             for r in self.provenance.runs(block)
-            if r.outcome == "PASS" and r.run_id != run_id and self.snapshots.exists(block, r.run_id)
+            if r.outcome == "PASS"
+            and r.run_id != run_id
+            and self.snapshots.exists(block, r.run_id)
+            and self.snapshot_quality(block, r.run_id) is not Quality.FALLBACK
         ]
         return [(r, self.snapshots.read(block, r)) for r in runs[-window:]] if window else []
 
     def _check_drift(self, block: str, run_id: str, good: pd.DataFrame) -> DriftReport:
+        # An output built from a fallback is meant to differ from a normal one (the adapter
+        # leaves things out), so it can only warn: failing it would undo the fallback.
+        inputs = self.input_provenance(block, run_id)
         report = check_drift(
-            self.spec.block(block), run_id, good, self.drift_reference(block, run_id)
+            self.spec.block(block),
+            run_id,
+            good,
+            self.drift_reference(block, run_id),
+            enforce=Quality.worst(i.quality for i in inputs) is not Quality.FALLBACK,
         )
         self.drift.write(report)
         if report.level in (DriftLevel.WARN, DriftLevel.FAIL):

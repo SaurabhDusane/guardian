@@ -18,9 +18,50 @@ block goes bad, the rest of the pipeline keeps running, and no row is silently l
   as a Dagster plugin, and both run the identical pipeline spec.
 
 [Case study and interactive demo](https://portfolio-website-two-sigma-63.vercel.app/projects/guardian) ·
+[Failure test](#failure-test) ·
 [Quickstart](#quickstart) ·
 [Walkthrough of a failure](#walkthrough-heavy-corruption-in-one-block-scenario-3) ·
 [Design decisions](#design-decisions)
+
+## Failure test
+
+Every step of the demo pipeline is broken in every way the test knows, and the tables at
+the end of the pipeline are compared with what that day should have produced.
+
+<!-- failure-test:start -->
+<!-- failure-test:end -->
+
+**The three pipelines** run the same step functions on the same broken day, after five
+ordinary days:
+- **No checks:** the functions alone. A crash stops everything after it.
+- **Checks that stop the run:** the same functions with the same schemas Guardian uses. A
+  step with any failing row fails, and nothing after it runs. Steps that do not depend on it
+  still do.
+- **Guardian:** the demo pipeline as it ships.
+
+A table that was not rebuilt still holds yesterday's numbers, in all three. A failure that
+reaches two final tables gets the worse result of the two. "Some rows held back" is only
+given when every number in the table, recomputed from the rows it does contain, is right;
+one cent off counts as wrong.
+
+**What Guardian misses.** The one kind of failure that gets through is "every amount is 2%
+too high". Each value is valid and the change is smaller than the difference between
+ordinary days, so neither the schemas nor the skew check can see it. Catching it takes a
+comparison with another source, such as the payment provider's total, and Guardian does not
+do that.
+
+**What the test changed.** Its first runs found four gaps, all fixed since: a fallback that
+passed on the same skewed data it was meant to avoid, a dropped column that no schema
+mentioned, a day with a missing column that made the next good day look wrong, and customer
+ids that went missing without a trace. The table was made after those fixes.
+
+**Limits.** The data is synthetic and well formed apart from the failure. Its ordinary days
+all follow the same pattern, so the false-alarm count says nothing about weekends, holidays
+or growth.
+
+Every case is in [`bench/failures.md`](bench/failures.md). `uv run python
+bench/run_failures.py` runs the test again; `--quick` is a smaller version. Nothing in it is
+timed, so the result does not depend on the machine.
 
 ## Architecture
 
@@ -696,9 +737,10 @@ that quietly took over. Any block can opt into statistical drift detection:
 **Profile.** Guardian learns a profile from the block's last `window` promoted
 snapshots, the runs it PASSed. Per column it records the null rate and, for numeric
 columns, the mean, std and quantile bins; for categorical ones, the category
-frequencies. Merge-key columns are not profiled (they are row identity, not a
-distribution), and neither are datetimes or text with more than `max_categories`
-distinct values.
+frequencies. For datetimes and text with more than `max_categories` distinct values, such as
+emails, it records only the null rate (`presence`). Merge-key columns are not profiled: they
+are row identity, not a distribution. A run that lacks a column, or that was built from a
+fallback, does not count towards what is normal.
 
 **Score.** After validation passes, each run's good rows are scored against the
 profile:
@@ -706,10 +748,17 @@ profile:
 - **PSI** (population stability index) for every tracked column. Categorical columns
   compare category shares; numeric columns compare the share of rows in each of the
   profile's quantile bins. Nulls get a bin of their own, so a null burst moves the PSI
-  too, and an unseen category counts as `__other__`.
+  too, and an unseen category counts as `__other__`. A PSI only counts if it is also above
+  what random sampling can produce for that many rows and bins. Without that, a table with a
+  few hundred rows raises false alarms.
 - **z-score** of the mean shift for numeric columns: `|mean_now − mean_ref| / (std_ref /
   √n)`. It is a sensitive test on large outputs; set `z` to `null` (or raise it) to rely
   on PSI alone.
+- **z-score** of the change in null rate, for every column. It only counts when the rate
+  moved by at least two percentage points.
+
+A column that the profile knows and the output lacks scores as all nulls, so a renamed or
+dropped column is caught even if the schema does not mention it.
 
 **Verdict.** A column reaching a `warn` threshold makes the run WARN; reaching a `fail`
 threshold makes it FAIL:
@@ -721,6 +770,18 @@ threshold makes it FAIL:
   in fact correct, replaying the block accepts it (`guardian replay`): replay
   re-validates rows but does not re-check drift, so it is the human override.
 
+An output built from a fallback can only WARN. It is meant to differ from a normal one, and
+failing it would undo the fallback.
+
+**Where to turn it on.** A step's check also catches skew that comes from the steps before
+it, so not every step needs one. Turn it on for the source, the final tables, any step with a
+fallback, and **the step the fallback reads**. Without the last one, a skew that starts early
+fails the protected step and then reaches the consumer through the fallback anyway.
+
+**What it costs.** Each check reads the last `window` snapshots. At 100k rows the demo's five
+checks add about 0.9 s to a run of about 3.3 s. The [benchmarks](#results) do not include
+this, because every repeat starts with no history.
+
 Every check is written to `.guardian/drift/<block>/<run_id>.json`. `guardian drift
 <block> [--run <run_id>]` shows it for any block. The agent's evidence bundle gains a
 `drift` item with each column's PSI and z, the thresholds and the reference runs;
@@ -728,7 +789,8 @@ redacted columns show scores only, never values.
 
 ### Example
 
-The demo turns drift detection on for `b6_enrich`. The `drift` fault skews an output
+The demo turns drift detection on for five steps: `b1_ingest`, `b5_normalize`, `b6_enrich`,
+`b7_customers` and `b8_aggregate`. The `drift` fault skews an output
 while keeping every row schema-valid. In half the rows each column takes a value it
 already holds elsewhere (a number's maximum, a category's most frequent value), and the
 merge key is left alone:
@@ -750,13 +812,16 @@ $ guardian drift b6_enrich
 │ order_size     │ categorical │ 0.204 │       │ 0.0% -> 0.0%     │                 │ WARN  │
 │ region         │ categorical │ 0.137 │       │ 0.0% -> 0.0%     │                 │ WARN  │
 │ segment        │ categorical │ 0.098 │       │ 0.0% -> 0.0%     │                 │ OK    │
+│ customer_id    │ presence    │ 0.008 │       │ 2.3% -> 1.1%     │                 │ OK    │
+│ order_date     │ presence    │ 0.000 │       │ 0.0% -> 0.0%     │                 │ OK    │
 └────────────────┴─────────────┴───────┴───────┴──────────────────┴─────────────────┴───────┘
 FAIL: distribution drift: amount_usd (PSI 1.088 >= 0.25; z 59.11 >= 6.0), unit_price_usd (PSI 1.054
 >= 0.25; z 62.98 >= 6.0), quantity (PSI 0.975 >= 0.25; z 20.41 >= 6.0) and 4 more
 ```
 
-The clean run r3 scores PSI 0.000 on every column. `order_id` (the merge key) and
-`customer_id` (too many distinct values) are not tracked.
+The clean run r3 scores PSI 0.000 on every column. `order_id` (the merge key) is not
+tracked, and for `customer_id` (too many distinct values) and `order_date` only the null rate
+is.
 
 **How it is tested.** Scenario 11 runs for every DAG role, under both runners
 ([`tests/scenarios/test_drift.py`](tests/scenarios/test_drift.py)):
@@ -768,8 +833,9 @@ The clean run r3 scores PSI 0.000 on every column. `order_id` (the merge key) an
   logged, and the evidence bundle carries the drift details.
 - **11c:** below the fail threshold, it only WARNs.
 
-Unit tests cover the PSI and z maths, null bursts, unseen categories, thresholds,
-history windows and the policy validation.
+Unit tests cover the PSI and z maths, sampling noise on small outputs, null bursts, missing
+columns, unseen categories, thresholds, history windows and the policy validation. The
+[failure test](#failure-test) covers the whole pipeline.
 
 ## Automated diagnosis
 
@@ -1580,7 +1646,8 @@ guardian/
 observability/  docker-compose with Marquez, Tempo and Grafana for local viewing
 bench/
   run_bench.py  overhead / throughput / recovery / shadow benchmarks -> results.json, results.md
-  update_readme.py  README Results and agent-eval tables <- results.json, agent_eval.json
+  run_failures.py  failure test: every step broken in every way -> failures.json, failures.md
+  update_readme.py  README tables <- failures.json, results.json, agent_eval.json
   agent_eval.json / agent_eval.md  written by `guardian eval diagnose|propose --real` (manual)
   test_timings_before.md / test_timings_after.md  test suite profiling (Phase 13)
 tests/
@@ -1592,5 +1659,5 @@ tests/
   agent/       evidence, diagnosis validation and clients, eval (FakeClient only)
   observability/  OpenLineage and OpenTelemetry exporters (in-memory exporters)
   scenarios/   fault-injection suite, parametrized over DAG roles and both runners
-  bench/       smoke test for the benchmark script (slow)
+  bench/       the benchmark and failure-test scripts (their full runs are slow)
 ```
