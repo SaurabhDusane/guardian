@@ -146,6 +146,7 @@ def agent_report() -> dict:
             "repeats": 3,
             "answers": 96,
             "correct": 90,
+            "rule_correct": 96,
             "by_fault": {"schema_drift": [24, 24], "code_bug": [18, 24]},
             "rejected_bad_citation": 2,
             "expected_calibration_error": 0.0412,
@@ -170,6 +171,7 @@ def test_agent_table_quotes_the_eval(agent_report) -> None:
     table = update_readme.agent_table(agent_report)
     assert "model `the-model`" in table and "`abcdef1234`" in table and "Synthetic" in table
     assert "| Diagnosis accuracy | **93.8% (90/96)** |" in table
+    assert "| The same cases by a rule on two measured facts, no model | 100.0% (96/96) |" in table
     assert "| Accuracy on code_bug faults | 75.0% (18/24) |" in table
     assert "| Answers rejected for citing nonexistent evidence | 2.1% (2/96) |" in table
     assert "| Expected calibration error | 0.041 |" in table

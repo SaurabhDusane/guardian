@@ -149,6 +149,23 @@ def test_lost_data_is_best_left_alone(cases, project_repo, tmp_path) -> None:
     assert report.to_dict()["left_alone"] == [0, 1] and "(leave)" in report.to_markdown()
 
 
+@pytest.mark.parametrize("answers_diagnosis", [False, True])
+def test_an_outage_is_not_a_good_decision(cases, project_repo, tmp_path, answers_diagnosis) -> None:
+    """No fix because the model was down must not count as leaving lost data alone."""
+    case = cases[WRONG_DATA[0].name]
+    recorded = {case.case_id: answer("upstream_data_drift")} if answers_diagnosis else {}
+    report = agent_eval.run_fix_eval(
+        [case],
+        FakeClient(recorded),  # an unrecorded request raises LLMError
+        spec=SPEC,
+        spec_path=project_repo / SPEC_REL,
+        workdir=tmp_path,
+    )
+    (result,) = report.results
+    assert not result.ok and result.failure == agent_eval.NO_ANSWER
+    assert report.to_dict()["left_alone"] == [0, 1]
+
+
 def test_cli_scores_new_data_in_its_own_section(tmp_path, cases, project_repo) -> None:
     case = cases["prefixed_order_ids"]
     recordings = tmp_path / "answers.json"

@@ -124,6 +124,7 @@ REJECTED = "rejected"  # no usable plan: diagnosis unusable, invalid answer, bad
 MAX_SOURCE = 6000
 MAX_PROBLEM = 400  # characters of one failure message
 TEST_TIMEOUT = 900
+LLM_CALL_FAILED = "LLM call failed"  # how a proposal's reason says the model never answered
 MAX_FIX_TRIES = 3  # fixes applied and checked per proposal, the failed ones included
 
 FIX_SCHEMA: dict[str, Any] = {
@@ -289,7 +290,7 @@ def request_fix(
         try:
             text = client.complete(request)
         except LLMError as exc:
-            return None, f"LLM call failed: {exc}", attempt
+            return None, f"{LLM_CALL_FAILED}: {exc}", attempt
         try:
             plan = parse_fix(text, diagnosis.root_cause)
         except ResponseError as exc:

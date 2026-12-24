@@ -1121,6 +1121,17 @@ _Not recorded yet: nothing here comes from a real model until the commands above
 been run with `--real`._
 <!-- agent-eval:end -->
 
+How to read these numbers:
+
+- **Diagnosis is an easy test here.** Each synthetic fault leaves its own trace in two
+  measured facts: did the code change, and did the output's structure? A rule on those two,
+  with no model, is scored on the same cases in the table. What the model adds is the
+  explanation and its evidence, not a better guess.
+- **The code_bug fixes can mostly be copied.** The last good code is in the evidence, so
+  restoring it is often the right fix, and undoing the change by hand would do as well.
+- **New data is the harder test,** because there is no earlier code to copy.
+- The sets are small, so one case moves a score by several points.
+
 ## Self-healing loop
 
 Diagnosis says *why* a block failed. `guardian propose <block> [--run <run_id>]
@@ -1276,7 +1287,8 @@ It reports the fraction of proposals whose new version passes shadow promotion,
 overall and by DAG role, and how many of those then give exactly the output of the
 original code: passing validation does not prove that the values are right. It also groups
 failures by reason: misdiagnosed, diagnosis not trusted, no usable plan, unit tests failed,
-shadow check failed, or promotion refused.
+shadow check failed, promotion refused, or no answer from the model. An outage never counts
+as a good decision, and the command says when a result is incomplete.
 
 These cases can be fixed by copying: the last good code is in the evidence. The harder set,
 `guardian eval propose --new-data`, has nothing to copy. No code changes; the source starts

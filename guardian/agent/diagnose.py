@@ -663,6 +663,18 @@ def build_prompt(bundle: EvidenceBundle) -> str:
     )
 
 
+def measured_cause(bundle: EvidenceBundle) -> str:
+    """The baseline for the eval: a root cause from two measured facts, without a model.
+
+    The code changed: code_bug. The output's structure changed: schema_change. Neither:
+    upstream_data_drift. It never says "unknown" and is wrong whenever a change is not the
+    cause, which is why the agent does not use it as an answer.
+    """
+    if contradiction("upstream_data_drift", bundle) is None:
+        return "upstream_data_drift"
+    return "schema_change" if contradiction("schema_change", bundle) is None else "code_bug"
+
+
 def contradiction(root_cause: str, bundle: EvidenceBundle) -> str | None:
     """What the bundle's own measurements say against ``root_cause``, or None.
 

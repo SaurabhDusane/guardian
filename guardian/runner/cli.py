@@ -1045,6 +1045,11 @@ def _run_eval_command(
             console.print(f"  {role}: {c}/{n}")
         for reason, n in report.failures().items():
             console.print(f"  failed: {escape(reason)}: {n}")
+        if agent_eval.NO_ANSWER in report.failures():
+            console.print(
+                "[yellow]Not a full result: the model did not answer every case. Run the same "
+                "command again; answers so far are cached.[/yellow]"
+            )
     usage = data["usage"]
     cost = usage["cost_usd"]
     console.print(

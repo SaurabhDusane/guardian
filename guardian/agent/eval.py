@@ -60,6 +60,7 @@ import pandas as pd
 from guardian.agent.diagnose import (
     ACCEPTED,
     BAD_CITATION,
+    LLM_ERROR,
     ROOT_CAUSES,
     Claim,
     Diagnosis,
@@ -67,6 +68,7 @@ from guardian.agent.diagnose import (
     LLMError,
     LLMRequest,
     diagnose_bundle,
+    measured_cause,
 )
 from guardian.agent.evidence import DEFAULT_SAMPLE_SIZE, EvidenceBundle, build_evidence
 from guardian.agent.metering import (
@@ -600,6 +602,11 @@ class EvalReport:
     def rejected_rate(self) -> float:
         return self.rejected / len(self.results) if self.results else 0.0
 
+    def rule_correct(self) -> int:
+        """How many a rule without a model gets right (``measured_cause``). A model that
+        does not beat it has only read the two facts back."""
+        return sum(measured_cause(r.case.bundle) == r.case.label for r in self.results)
+
     def second_looks(self) -> tuple[int, int]:
         """How many answers were questioned (they went against what was measured), and how
         many of those changed."""
@@ -658,6 +665,7 @@ class EvalReport:
             "expected_calibration_error": self.expected_calibration_error(),
             "rejected_bad_citation": self.rejected,
             "second_looks": list(self.second_looks()),
+            "rule_correct": self.rule_correct(),
             "rejected_rate": round(self.rejected_rate, 4),
             "rejections": self.rejections(),
             "median_latency_s": self.median_latency(),
@@ -706,6 +714,7 @@ SHADOW_RUN = "eval-shadow"
 # Why a fix did not succeed (``FixResult.failure``).
 MISDIAGNOSED = "misdiagnosed"
 DIAGNOSIS_UNTRUSTED = "diagnosis not trusted"
+NO_ANSWER = "no answer from the model"  # an outage says nothing about the agent
 NO_PLAN = "no usable fix plan"
 NOTE_ONLY = "a note instead of a fix"
 TESTS_FAILED = "unit tests failed"
@@ -893,7 +902,7 @@ def _fix_case(
     spec_path: Path | str,
     repo: Path | str | None,
 ) -> FixResult:
-    from guardian.agent.propose import FAILED, NOTE, propose
+    from guardian.agent.propose import FAILED, LLM_CALL_FAILED, NOTE, propose
 
     # The case's own (deterministic) bundle is already in ``root``; with the diagnosis
     # next to it, propose uses both instead of rebuilding them.
@@ -915,12 +924,16 @@ def _fix_case(
     reason = "; ".join(proposal.reasons)[:500]
     failure = None
     promoted, exact = False, None
-    if not case.fixable:
-        failure = MADE_UP if proposal.ok else None
-    elif not diagnosis.accepted:
+    if diagnosis.rejection == LLM_ERROR:
+        failure = NO_ANSWER
+    elif case.fixable and not diagnosis.accepted:
         failure = f"{DIAGNOSIS_UNTRUSTED} ({diagnosis.rejection})"
     elif case.change is None and diagnosis.root_cause != "code_bug":
         failure = f"{MISDIAGNOSED} as {diagnosis.root_cause}"
+    elif any(LLM_CALL_FAILED in r for r in proposal.reasons):
+        failure = NO_ANSWER  # never "left alone": the agent did not decide anything
+    elif not case.fixable:
+        failure = MADE_UP if proposal.ok else None
     elif proposal.status == NOTE:
         failure = NOTE_ONLY
     elif proposal.status == FAILED:
@@ -1345,6 +1358,10 @@ def render_diagnose(data: Mapping[str, Any], level: int = 2) -> list[str]:
         f"| accuracy | {_pct(correct, total)} ({correct}/{total}) |",
         f"| rejected for bad citations | {_pct(rejected, total)} ({rejected}/{total}) |",
     ]
+    if (rule := data.get("rule_correct")) is not None:
+        lines.insert(
+            -1, f"| a rule on two measured facts, no model | {_pct(rule, total)} ({rule}/{total}) |"
+        )
     for rejection, n in data.get("rejections", {}).items():
         if rejection != BAD_CITATION:
             lines.append(f"| downgraded: {rejection} | {n}/{total} |")

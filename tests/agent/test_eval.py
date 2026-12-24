@@ -85,6 +85,10 @@ def test_report_metrics_match_the_scripted_answers(cases) -> None:
         for k in [c.case_id] * (2 if i % 5 == 2 or c.case_id in doubted else 1)
     ]
     assert report.second_looks() == (len(doubted), 0)  # asked again, none changed
+    # Every synthetic fault leaves its own trace in the measured facts, so a rule without a
+    # model gets all of them right. The report must say so next to the model's accuracy.
+    assert report.to_dict()["rule_correct"] == len(cases)
+    assert "| a rule on two measured facts, no model | 100.0%" in report.to_markdown()
 
     # Independent expectation from the script.
     predicted = {}

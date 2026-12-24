@@ -480,6 +480,11 @@ def agent_table(report: dict[str, Any]) -> str:
             f"{diag['repeats']} repeat(s)."
         )
         lines.append(f"| Diagnosis accuracy | **{_frac([diag['correct'], diag['answers']])}** |")
+        if diag.get("rule_correct") is not None:
+            lines.append(
+                f"| The same cases by a rule on two measured facts, no model | "
+                f"{_frac([diag['rule_correct'], diag['answers']])} |"
+            )
         for fault, pair in diag["by_fault"].items():
             lines.append(f"| Accuracy on {fault} faults | {_frac(pair)} |")
         lines.append(
