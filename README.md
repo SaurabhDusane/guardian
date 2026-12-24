@@ -40,15 +40,19 @@ ordinary days:
 - **Guardian:** the demo pipeline as it ships.
 
 A table that was not rebuilt still holds yesterday's numbers, in all three. A failure that
-reaches two final tables gets the worse result of the two. "Some rows held back" is only
-given when every number in the table, recomputed from the rows it does contain, is right;
-one cent off counts as wrong.
+reaches two final tables gets the worse result of the two. "Some rows or detail missing" is
+only given when every number in the table, recomputed from the rows it does contain, is right;
+one cent off counts as wrong. Detail goes missing when a table is built from a fallback, which
+has no customer segments.
+
+Running the day again after a fix gives correct tables in any of the three. The difference is
+what readers see until then, and whether anyone knows there is something to fix.
 
 **What Guardian misses.** The one kind of failure that gets through is "every amount is 2%
-too high". Each value is valid and the change is smaller than the difference between
-ordinary days, so neither the schemas nor the skew check can see it. Catching it takes a
-comparison with another source, such as the payment provider's total, and Guardian does not
-do that.
+too high". Each value is valid and the change is about as small as the difference between two
+ordinary days. The skew check sometimes warns, but never holds the data back, and usually
+nothing is flagged. Catching it takes a comparison with another source, such as the payment
+provider's total, and Guardian does not do that.
 
 **What the test changed.** Its first runs found four gaps, all fixed since: a fallback that
 passed on the same skewed data it was meant to avoid, a dropped column that no schema

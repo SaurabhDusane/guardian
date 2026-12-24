@@ -71,7 +71,7 @@ QUICK = {"rows": 1_000, "days": 1, "ordinary_days": 6}
 SETUPS = {"none": "No checks", "stop": "Checks that stop the run", "guardian": "Guardian"}
 OUTCOMES = {
     "correct": "Today's numbers, all correct",
-    "partial": "Today's numbers with some rows held back, flagged",
+    "partial": "Today's numbers, some rows or detail missing, flagged",
     "yesterday": "Yesterday's numbers, flagged",
     "wrong_flagged": "Wrong numbers, but flagged",
     "wrong_silent": "Wrong numbers, nothing flagged",

@@ -376,7 +376,8 @@ def failure_summary(data: dict[str, Any]) -> tuple[str, str]:
     )
     return (
         f"{len(cases)} failures: {len(m['steps'])} steps, {len(m['failures'])} kinds of failure, "
-        f"{m['days']} different day(s) of {m['rows']:,} orders each. Run {m['started'][:10]} at "
+        f"{m['days']} different {'day' if m['days'] == 1 else 'days'} of {m['rows']:,} orders "
+        f"each. Run {m['started'][:10]} at "
         f"commit `{commit}`."
     ), (
         f"- **After the fix:** the day was run again and the final tables were fully correct in "
@@ -407,7 +408,7 @@ def render_failures_md(data: dict[str, Any]) -> str:
     )
     short = {
         "correct": "correct",
-        "partial": "today, some held",
+        "partial": "today, incomplete",
         "yesterday": "yesterday",
         "wrong_flagged": "wrong, flagged",
         "wrong_silent": "**wrong, silent**",
