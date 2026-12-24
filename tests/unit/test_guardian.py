@@ -244,6 +244,31 @@ def test_replay_after_fix_merges_and_marks_replayed(tmp_path) -> None:
         assert g.replay("b1").replayed == 0
 
 
+@pytest.mark.parametrize("held", [5, 50])
+def test_replay_scans_the_held_ids_a_fixed_number_of_times(tmp_path, monkeypatch, held) -> None:
+    """Going through every id once per record made large replays take hours."""
+
+    class Ids(list):
+        scans = 0
+
+        def __iter__(self):
+            Ids.scans += 1
+            return super().__iter__()
+
+    with Guardian(make_spec(threshold=1.0), tmp_path, registry=REGISTRY) as g:
+        g.on_output("b1", "r1", frame([-1.0] * held))
+        load = g.quarantine.load_frame
+
+        def load_counted(block: str) -> tuple[list[int], pd.DataFrame]:
+            ids, rows = load(block)
+            return Ids(ids), rows
+
+        monkeypatch.setattr(g.quarantine, "load_frame", load_counted)
+        g.registry["identity"] = REGISTRY["fix_amount"]
+        assert g.replay("b1").replayed == held
+    assert Ids.scans < 5
+
+
 def test_replay_partial(tmp_path) -> None:
     def fix_some(df: pd.DataFrame) -> pd.DataFrame:
         out = df.copy()

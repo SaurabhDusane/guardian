@@ -887,13 +887,9 @@ class Guardian:
     ) -> Provenance:
         """A replay's quality is the worst of its base snapshot and the runs its
         recovered records came from."""
-        passing_ids = set(passing)
+        replayed_ids = set(passing) & set(ids)
         source_runs = sorted(
-            {
-                r.run_id
-                for r in self.quarantine.list(block=block)
-                if r.id in passing_ids and r.id in set(ids)
-            }
+            {r.run_id for r in self.quarantine.list(block=block) if r.id in replayed_ids}
         )
         qualities = [self._output_quality(block, r) for r in source_runs]
         if base_ref is not None:
