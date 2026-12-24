@@ -1,9 +1,17 @@
+import dataclasses
+
 import pandas as pd
 import pytest
 
 from guardian.core.events import EventKind
 from guardian.core.guardian import CRASH_REASON, ROLLBACK_RULE, Guardian
-from guardian.core.models import Action, BlockStatus, NoSafeInputError, QuarantineStatus
+from guardian.core.models import (
+    Action,
+    BlockStatus,
+    DriftPolicy,
+    NoSafeInputError,
+    QuarantineStatus,
+)
 from guardian.core.refs import load_ref
 
 from .conftest import REGISTRY, frame, make_spec
@@ -85,6 +93,34 @@ def test_empty_output_passes(guardian) -> None:
     decision = guardian.on_output("b1", "r1", frame([]))
     assert decision.action is Action.PASS
     assert guardian.snapshots.read("b1", "r1").empty
+
+
+def test_drift_check_reads_only_the_history_it_uses(tmp_path, monkeypatch) -> None:
+    spec = make_spec()
+    policy = DriftPolicy(window=3, min_history=2)
+    blocks = tuple(dataclasses.replace(b, drift=policy) for b in spec.blocks)
+    with Guardian(dataclasses.replace(spec, blocks=blocks), tmp_path, registry=REGISTRY) as g:
+        reads: list[str] = []
+        read = g.snapshots.read
+
+        def spy(block: str, run_id: str) -> pd.DataFrame:
+            reads.append(run_id)
+            return read(block, run_id)
+
+        monkeypatch.setattr(g.snapshots, "read", spy)
+        seen = {}
+        for n in range(1, 6):
+            reads.clear()
+            assert g.on_output("b1", f"r{n}", frame([1.0, 2.0, 3.0])).action is Action.PASS
+            report = g.drift.get("b1", f"r{n}")
+            seen[n] = (report["level"], report["reference_runs"], list(reads))
+    assert seen == {
+        1: ("NO_BASELINE", [], []),
+        2: ("NO_BASELINE", ["r1"], []),  # one run is too few, so it is counted but not read
+        3: ("OK", ["r1", "r2"], ["r1", "r2"]),
+        4: ("OK", ["r1", "r2", "r3"], ["r1", "r2", "r3"]),
+        5: ("OK", ["r2", "r3", "r4"], ["r2", "r3", "r4"]),
+    }
 
 
 def test_rerunning_same_run_id_is_rejected(guardian) -> None:

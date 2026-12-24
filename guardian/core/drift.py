@@ -405,13 +405,10 @@ def check(
     """
     policy = spec.drift
     assert policy is not None
-    policy_dict = _policy_dict(policy)
     reference = list(reference)[-policy.window :]
     runs = tuple(run for run, _ in reference)
-    if len(reference) < policy.min_history:
-        return DriftReport(
-            spec.name, run_id, DriftLevel.NO_BASELINE, len(output), runs, policy=policy_dict
-        )
+    if len(runs) < policy.min_history:
+        return no_baseline(spec, run_id, len(output), runs)
     profile = DriftProfile.learn(reference, policy, spec.merge_key or ())
     output = output.drop(columns=[QUALITY_COL], errors="ignore")
     columns = []
@@ -432,7 +429,27 @@ def check(
         ]
     level = max((c.level for c in columns), key=lambda lv: lv.rank, default=DriftLevel.OK)
     return DriftReport(
-        spec.name, run_id, level, len(output), runs, tuple(columns), skipped, policy_dict
+        spec.name,
+        run_id,
+        level,
+        len(output),
+        runs,
+        tuple(columns),
+        skipped,
+        _policy_dict(policy),
+    )
+
+
+def no_baseline(spec: BlockSpec, run_id: str, rows: int, runs: Sequence[str]) -> DriftReport:
+    """The report for a block with too few promoted snapshots to say what is normal."""
+    assert spec.drift is not None
+    return DriftReport(
+        spec.name,
+        run_id,
+        DriftLevel.NO_BASELINE,
+        rows,
+        tuple(runs),
+        policy=_policy_dict(spec.drift),
     )
 
 

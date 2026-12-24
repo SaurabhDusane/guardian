@@ -12,6 +12,7 @@ import uuid
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from itertools import islice
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
@@ -21,6 +22,7 @@ import pandas as pd
 from guardian.core.code import CodeFingerprint, CodeStore, fingerprint
 from guardian.core.drift import DRIFT_RULE, DriftLevel, DriftReport, DriftStore
 from guardian.core.drift import check as check_drift
+from guardian.core.drift import no_baseline as no_drift_baseline
 from guardian.core.events import EventKind, EventLogger
 from guardian.core.models import (
     DEFAULT_STORAGE_ROOT,
@@ -542,35 +544,43 @@ class Guardian:
         self._record_run(block, run_id, "ROLLBACK", reason, rows=(total, 0, total))
         return decision
 
-    def drift_reference(self, block: str, run_id: str) -> list[tuple[str, pd.DataFrame]]:
-        """The block's last ``drift.window`` promoted run snapshots before ``run_id``.
+    def drift_runs(self, block: str, run_id: str) -> list[str]:
+        """The block's last ``drift.window`` promoted runs before ``run_id``, oldest first.
 
-        Snapshots built from a fallback are left out: they are not what the block normally
+        Runs built from a fallback are left out: they are not what the block normally
         produces.
         """
         policy = self.spec.block(block).drift
-        window = policy.window if policy is not None else 0
-        runs = [
+        promoted = (
             r.run_id
-            for r in self.provenance.runs(block)
+            for r in reversed(self.provenance.runs(block))
             if r.outcome == "PASS"
             and r.run_id != run_id
             and self.snapshots.exists(block, r.run_id)
             and self.snapshot_quality(block, r.run_id) is not Quality.FALLBACK
-        ]
-        return [(r, self.snapshots.read(block, r)) for r in runs[-window:]] if window else []
+        )
+        return list(islice(promoted, policy.window if policy is not None else 0))[::-1]
 
     def _check_drift(self, block: str, run_id: str, good: pd.DataFrame) -> DriftReport:
-        # An output built from a fallback is meant to differ from a normal one (the adapter
-        # leaves things out), so it can only warn: failing it would undo the fallback.
-        inputs = self.input_provenance(block, run_id)
-        report = check_drift(
-            self.spec.block(block),
-            run_id,
-            good,
-            self.drift_reference(block, run_id),
-            enforce=Quality.worst(i.quality for i in inputs) is not Quality.FALLBACK,
-        )
+        spec = self.spec.block(block)
+        assert spec.drift is not None
+        runs = self.drift_runs(block, run_id)
+        if len(runs) < spec.drift.min_history:
+            # Decided before any snapshot is read: loading history that is too short to use
+            # would be pure cost, and snapshots can hold millions of rows.
+            report = no_drift_baseline(spec, run_id, len(good), runs)
+        else:
+            # An output built from a fallback is meant to differ from a normal one (the
+            # adapter leaves things out), so it can only warn: failing it would undo the
+            # fallback.
+            inputs = self.input_provenance(block, run_id)
+            report = check_drift(
+                spec,
+                run_id,
+                good,
+                [(r, self.snapshots.read(block, r)) for r in runs],
+                enforce=Quality.worst(i.quality for i in inputs) is not Quality.FALLBACK,
+            )
         self.drift.write(report)
         if report.level in (DriftLevel.WARN, DriftLevel.FAIL):
             self.events.emit(
