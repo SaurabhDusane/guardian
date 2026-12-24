@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from types import SimpleNamespace
 
 import pandas as pd
@@ -319,4 +320,6 @@ def test_diagnose_writes_files_logs_an_event_and_minimizes_the_prompt(tmp_path) 
         for c in text_columns
         if isinstance(p.get(c), str) and len(p[c].strip()) >= 4 and not p[c].strip().isdigit()
     }
-    assert secrets and not [s for s in secrets if s in prompt]
+    # Not a plain "in": the amount 33.44 is also part of a run time like 02:17:33.448123.
+    leaked = [s for s in secrets if re.search(rf"(?<!\d){re.escape(s)}(?!\d)", prompt)]
+    assert secrets and not leaked
