@@ -76,9 +76,15 @@ def _script(cases) -> dict[str, list[str]]:
 def test_report_metrics_match_the_scripted_answers(cases) -> None:
     client = FakeClient(_script(cases), model="scripted")
     report = run_eval(cases, client)
+    # Asked again: invalid JSON, and a wrong cause that goes against what was measured (a
+    # code_bug without a code change does not: old code can still have a bug).
+    doubted = {c.case_id for i, c in enumerate(cases) if i % 5 == 1 and c.label != "schema_change"}
     assert [call.key for call in client.calls if call.key] == [
-        k for c in cases for k in [c.case_id] * (2 if cases.index(c) % 5 == 2 else 1)
+        k
+        for i, c in enumerate(cases)
+        for k in [c.case_id] * (2 if i % 5 == 2 or c.case_id in doubted else 1)
     ]
+    assert report.second_looks() == (len(doubted), 0)  # asked again, none changed
 
     # Independent expectation from the script.
     predicted = {}
@@ -221,7 +227,8 @@ def test_fix_success_rate_by_role(cases, project_repo) -> None:
     expected = {b: b not in (broken, misdiagnosed) for b in SPEC.block_names}
     assert {r.case.block: r.promoted for r in report.results} == expected
     status = {r.case.block: r.proposal for r in report.results}
-    assert status[broken] == "failed" and status[misdiagnosed] == "rejected"
+    # The misdiagnosed block's fix works, but a wrong diagnosis still counts as a failure.
+    assert status[broken] == "failed" and status[misdiagnosed] == "ready"
     assert report.success_rate == pytest.approx(sum(expected.values()) / len(expected))
     for role, (ok, n) in report.by_role().items():
         members = [b for b in SPEC.block_names if role in roles_of(SPEC, b)]

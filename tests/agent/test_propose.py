@@ -12,6 +12,7 @@ import yaml
 from guardian.agent.diagnose import FakeClient, ResponseError
 from guardian.agent.propose import (
     FAILED,
+    MAX_FIX_TRIES,
     NOTE,
     OPENED,
     READY,
@@ -21,6 +22,7 @@ from guardian.agent.propose import (
     add_version,
     append_definition,
     propose,
+    relevant_source,
     set_edge_adapter,
     with_proposed_version,
 )
@@ -28,6 +30,7 @@ from guardian.agent.safety import BRANCH_PREFIX, GitHubClient
 from guardian.core.events import EventKind
 from guardian.core.guardian import Guardian
 from guardian.core.refs import load_ref
+from guardian.demo.data_gen import SyntheticOrdersLoader
 from guardian.demo.faults import apply_faults, code_bug, schema_drift
 from guardian.runner.spec_loader import parse_spec
 
@@ -59,6 +62,29 @@ def faulted_run(root, block: str, *faults, spec=SPEC):
     faulted, registry = apply_faults(spec, {block: list(faults)})
     run(root, spec, "r2", {block: list(faults)})
     return faulted, registry
+
+
+def live_columns(block: str, spec=SPEC) -> list[str]:
+    """The columns the block's schema declares."""
+    return list(load_ref(spec.block(block).schema).columns)
+
+
+class NewIdsLoader:
+    """The demo's data, with a prefix on half the order ids that no block has seen."""
+
+    def __init__(self, **kwargs) -> None:
+        self.kwargs = kwargs
+
+    def load(self):
+        df = SyntheticOrdersLoader(**self.kwargs).load()
+        half = df.index % 2 == 0
+        df.loc[half, "order_id"] = "NEW-" + df.loc[half, "order_id"].astype("string")
+        return df
+
+
+def with_new_ids(spec, block: str):
+    params = {**spec.block(block).params, "loader": f"{__name__}:NewIdsLoader"}
+    return with_block(spec, block, params=params)
 
 
 def do_propose(root, block, client, repo, spec=SPEC, faults=(), **kw) -> Proposal:
@@ -187,9 +213,86 @@ def test_a_fix_that_breaks_the_block_is_recorded_as_failed(tmp_path, project_rep
     assert not p.tests.passed and not p.shadow.passed
     assert any(r.startswith("unit tests failed") for r in p.reasons)
     assert any(r.startswith("shadow run did not pass") for r in p.reasons)
+    assert (p.tries, p.attempts) == (1, 2) and "repeated one that had failed" in p.reasons[-1]
     folder = root / "proposals" / block / "r2"
     assert (folder / "patch.diff").exists() and not (folder / "pr_body.md").exists()
     assert repo_state(project_repo) == before
+
+
+def test_a_failed_fix_goes_back_to_the_model_with_its_reasons(tmp_path, project_repo) -> None:
+    block = representative(SPEC, "leaf")
+    root = tmp_path / "g"
+    faulted_run(root, block, code_bug())
+    broken = broken_fix(SPEC, block)
+    client = FakeClient(
+        {
+            f"{block}/r2": answer("code_bug"),
+            f"{block}/r2:fix": [broken, revert_fix(SPEC, block)],
+        }
+    )
+    p = do_propose(root, block, client, project_repo, faults=[code_bug()])
+    assert p.status == READY and (p.tries, p.attempts) == (2, 2)
+    first, second = [c.prompt for c in client.calls if c.key.endswith(":fix")]
+    assert second.startswith(first)  # so a model that caches prefixes reads it only once
+    told = second[len(first) :]
+    assert json.loads(broken)["code"].strip() in told
+    assert "unit tests failed:" in told and "shadow run did not pass:" in told
+    dropped = str(live_columns(block)[0])
+    assert dropped in told  # the missing column is named
+    log = (root / "proposals" / block / "attempts.jsonl").read_text(encoding="utf-8")
+    assert [json.loads(line)["status"] for line in log.splitlines()] == [FAILED, READY]
+
+
+def test_the_model_gets_three_fixes_at_most(tmp_path, project_repo) -> None:
+    block = representative(SPEC, "leaf")
+    root = tmp_path / "g"
+    faulted_run(root, block, code_bug())
+    broken = json.loads(broken_fix(SPEC, block))
+    fixes = [json.dumps({**broken, "code": broken["code"] + f"# {i}\n"}) for i in range(9)]
+    client = FakeClient({f"{block}/r2": answer("code_bug"), f"{block}/r2:fix": fixes})
+    p = do_propose(root, block, client, project_repo, faults=[code_bug()])
+    assert p.status == FAILED and p.tries == MAX_FIX_TRIES == 3
+    assert Proposal.load(p.dir).to_dict() == p.to_dict()
+
+
+def test_new_data_can_get_a_new_version_that_leaves_handled_rows_alone(
+    tmp_path, project_repo
+) -> None:
+    """Half the ids arrive in a form the source block rejects. The first fix repairs them
+    but also alters rows that already passed, so it is sent back; the second does not."""
+    block = representative(SPEC, "source")
+    root = tmp_path / "g"
+    run(root, SPEC, "r1")
+    spec = with_new_ids(SPEC, block)
+    run(root, spec, "r2")
+    fn, key = live_function(SPEC, block), SPEC.block(block).merge_key[0]
+    other = next(c for c in live_columns(block) if c != key)
+    code = (
+        f"def {fn}_ids(df):\n    out = {fn}(df)\n"
+        f"    out[{key!r}] = out[{key!r}].str.removeprefix('NEW-')\n"
+    )
+    fixes = [
+        fix_answer("new_version", f"{fn}_ids", f"{code}    out[{other!r}] = 'x'\n    return out\n"),
+        fix_answer("new_version", f"{fn}_ids", f"{code}    return out\n"),
+    ]
+    client = FakeClient({f"{block}/r2": answer("upstream_data_drift"), f"{block}/r2:fix": fixes})
+    p = do_propose(root, block, client, project_repo, spec=spec)
+    assert p.status == READY and p.tries == 2, p.reasons
+    told = [c.prompt for c in client.calls if c.key.endswith(":fix")][1]
+    assert "rows the live version already handles" in told and f"columns: {other}" in told
+
+
+def test_relevant_source_keeps_the_function_and_what_it_uses() -> None:
+    source = (
+        "import re\n\nUSED = 1\nUNUSED = 2\n\n\ndef deco(f):\n    return f\n\n\n"
+        "def helper():\n    return USED\n\n\ndef other():\n    return UNUSED\n\n\n"
+        "@deco\ndef target():\n    return helper()\n"
+    )
+    assert relevant_source(source, "target") == source  # short enough: nothing is cut
+    kept = relevant_source(source, "target", limit=len(source) - 1)
+    for text in ("import re", "USED = 1", "def deco", "def helper", "@deco\ndef target"):
+        assert text in kept
+    assert "def other" not in kept and "\nUNUSED" not in kept
 
 
 def test_rejected_plans(tmp_path, project_repo) -> None:

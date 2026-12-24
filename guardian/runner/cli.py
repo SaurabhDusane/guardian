@@ -882,6 +882,7 @@ def _run_eval_command(
     model: str | None,
     fake_responses: Path | None,
     repo: Path | None = None,
+    new_data: bool = False,
 ) -> None:
     import os
     import tempfile
@@ -896,7 +897,7 @@ def _run_eval_command(
         prices = Prices.from_env(input_per_mtok=price_input, output_per_mtok=price_output)
         fault_types = ["code_bug"] if command == "propose" else _split(faults) or None
         if command == "propose" and _split(faults) not in ([], ["code_bug"]):
-            raise ValueError("eval propose runs on code_bug cases only")
+            raise ValueError("eval propose runs on code_bug cases, or on new data (--new-data)")
         pairs = agent_eval.plan_cases(
             pipeline,
             blocks=blocks or None,
@@ -929,12 +930,32 @@ def _run_eval_command(
     filters = {
         "blocks": blocks or [],
         "roles": _split(roles),
-        "faults": fault_types or [],
+        "faults": ["new_data"] if new_data else fault_types or [],
         "max_cases": max_cases,
     }
     with tempfile.TemporaryDirectory(prefix=f"guardian-eval-{command}-") as tmp:
-        console.print(f"Generating {len(pairs)} case(s) (seed {seed})...")
-        cases = agent_eval.generate_cases(pipeline, workdir or Path(tmp), pairs=pairs, seed=seed)
+        if new_data:
+            console.print("Generating the new-data cases...")
+            try:
+                cases = agent_eval.generate_new_data_cases(
+                    pipeline,
+                    workdir or Path(tmp),
+                    blocks=blocks or None,
+                    roles=_split(roles) or None,
+                    max_cases=max_cases,
+                    seed=seed,
+                )
+            except ValueError as exc:
+                console.print(f"[red]{escape(str(exc))}[/red]")
+                raise typer.Exit(code=2) from exc
+            if not cases:
+                console.print("[red]No cases match the filters.[/red]")
+                raise typer.Exit(code=2)
+        else:
+            console.print(f"Generating {len(pairs)} case(s) (seed {seed})...")
+            cases = agent_eval.generate_cases(
+                pipeline, workdir or Path(tmp), pairs=pairs, seed=seed
+            )
         if dry_run:
             expected = expected_output or int(
                 os.environ.get(ENV_EST_OUTPUT_TOKENS) or DEFAULT_EST_OUTPUT_TOKENS
@@ -999,7 +1020,7 @@ def _run_eval_command(
                 prices=prices,
                 meta=meta,
             )
-    agent_eval.write_report(out, command, report.to_dict())
+    agent_eval.write_report(out, "propose_new_data" if new_data else command, report.to_dict())
     if recorder and record:
         recorder.save(record)
         console.print(f"Recorded answers: {record}")
@@ -1013,8 +1034,13 @@ def _run_eval_command(
         for fault, (c, n) in report.by_fault().items():
             console.print(f"  {fault}: {c}/{n}")
     else:
-        ok = sum(r.promoted for r in report.results)
+        ok = sum(r.ok for r in report.results)
         console.print(f"fix success {ok}/{len(report.results)} ({report.success_rate:.1%})")
+        if new_data:
+            console.print(
+                "  new formats fixed, with the exact output: {}/{}".format(*data["fixed"])
+            )
+            console.print("  lost data left alone: {}/{}".format(*data["left_alone"]))
         for role, (c, n) in report.by_role().items():
             console.print(f"  {role}: {c}/{n}")
         for reason, n in report.failures().items():
@@ -1099,6 +1125,12 @@ def eval_propose_cmd(
     faults: list[str] | None = typer.Option(
         None, "--faults", "--fault-type", help="Accepted for symmetry; only code_bug is valid."
     ),
+    new_data: bool = typer.Option(
+        False,
+        "--new-data",
+        help="Score fixes for data that arrives in a form the pipeline has never seen, "
+        "instead of injected code bugs.",
+    ),
     max_cases: int | None = MaxCasesOption,
     seed: int = SeedOption,
     repeats: int = RepeatsOption,
@@ -1118,10 +1150,11 @@ def eval_propose_cmd(
     model: str | None = ModelOption,
     fake_responses: Path | None = FakeResponsesOption,
 ) -> None:
-    """Score the agent's fixes for injected code bugs (dry run, never GitHub).
+    """Score the agent's fixes for injected code bugs or new data (dry run, never GitHub).
 
-    For every code_bug case the agent diagnoses and proposes a fix (always a dry run:
-    GitHub is never touched); a fix succeeds when it then passes shadow promotion.
+    For every case the agent diagnoses and proposes a fix (always a dry run: GitHub is
+    never touched); a fix succeeds when it then passes shadow promotion. With --new-data
+    the block's output must also be exactly right afterwards.
     Uses recorded answers (--provider fake) unless --real is given.
     """
     _run_eval_command(
@@ -1130,6 +1163,7 @@ def eval_propose_cmd(
         dry_run=dry_run, no_cache=no_cache, cache_dir=cache_dir, price_input=price_input,
         price_output=price_output, expected_output=expected_output, record=record,
         provider=provider, model=model, fake_responses=fake_responses, repo=repo,
+        new_data=new_data,
     )  # fmt: skip
 
 

@@ -530,6 +530,7 @@ class Diagnosis:
     reason: str | None = None  # why it was downgraded or failed
     unknown_evidence: tuple[str, ...] = ()  # cited IDs that are not in the bundle
     proposed: dict[str, Any] | None = None  # the model's answer, when not trusted
+    first_answer: str | None = None  # the root cause before a second look, if there was one
 
     @property
     def accepted(self) -> bool:
@@ -550,6 +551,7 @@ class Diagnosis:
             "reason": self.reason,
             "unknown_evidence": list(self.unknown_evidence),
             "proposed": self.proposed,
+            "first_answer": self.first_answer,
             "model": self.model,
             "attempts": self.attempts,
         }
@@ -574,6 +576,7 @@ class Diagnosis:
             reason=raw.get("reason"),
             unknown_evidence=tuple(raw.get("unknown_evidence", ())),
             proposed=raw.get("proposed"),
+            first_answer=raw.get("first_answer"),
         )
 
     @classmethod
@@ -660,39 +663,95 @@ def build_prompt(bundle: EvidenceBundle) -> str:
     )
 
 
+def contradiction(root_cause: str, bundle: EvidenceBundle) -> str | None:
+    """What the bundle's own measurements say against ``root_cause``, or None.
+
+    Two facts are measured, not judged: whether the block's code changed since its last
+    good run, and whether the structure of its output did. An answer that goes against
+    either is worth asking about. It can still be right: a harmless edit can land on the
+    day the data goes bad.
+    """
+    if root_cause == UNKNOWN:
+        return None
+    code = next(iter(bundle.of_kind("code_change")), None)
+    if root_cause != "code_bug" and code is not None and code.data.get("changed") is True:
+        return (
+            f"{code.id} (code_change) records that the block's code changed since its last good "
+            "run. If that change could produce these failures, the root cause is code_bug"
+        )
+    schema = next(iter(bundle.of_kind("schema_diff")), None)
+    if schema is None:
+        return None
+    changes = {
+        k: v
+        for k in (
+            "missing_vs_last_good",
+            "added_vs_last_good",
+            "kind_changes",
+            "declared_required_missing",
+        )
+        if (v := schema.data.get(k))
+    }
+    if root_cause == "upstream_data_drift" and changes:
+        return (
+            f"{schema.id} (schema_diff) records a change in the output's structure "
+            f"({json.dumps(changes, sort_keys=True)}). A column that is missing, renamed, added or "
+            "has a new type is a schema_change"
+        )
+    compared = "missing_vs_last_good" in schema.data
+    if root_cause == "schema_change" and compared and not changes:
+        return (
+            f"{schema.id} (schema_diff) records the same columns and types as the last good run, "
+            "so the structure did not change"
+        )
+    return None
+
+
 def diagnose_bundle(
     bundle: EvidenceBundle, client: LLMClient, *, key: str | None = None
 ) -> Diagnosis:
-    """Ask ``client`` for a diagnosis of ``bundle`` and validate it (one retry)."""
+    """Ask ``client`` for a diagnosis of ``bundle`` and validate it.
+
+    An invalid answer is retried once. A valid answer that contradicts what the bundle
+    measured (see ``contradiction``) gets one second look, in which the model can change
+    its mind or keep its answer; if that second look yields nothing usable, the first
+    answer stands.
+    """
     key = key or f"{bundle.block}/{bundle.run_id}"
     prompt = build_prompt(bundle)
     base = {"pipeline": bundle.pipeline, "block": bundle.block, "run_id": bundle.run_id}
     model = getattr(client, "model", "?")
-    error = ""
-    for attempt in (1, 2):
-        request = LLMRequest(key=key, system=SYSTEM_PROMPT, prompt=prompt)
-        if attempt == 2:
-            request = LLMRequest(
-                key=key,
-                system=SYSTEM_PROMPT,
-                prompt=f"{prompt}\n\nYour previous answer was rejected ({error}). "
-                "Answer again with only the JSON object.",
-            )
+    first: Diagnosis | None = None
+    follow_up = ""
+    attempt = invalid = 0
+    while True:
+        attempt += 1
+        request = LLMRequest(key=key, system=SYSTEM_PROMPT, prompt=prompt + follow_up)
+        kept = first and dataclasses.replace(first, attempts=attempt, first_answer=first.root_cause)
         try:
             text = client.complete(request)
         except LLMRefusal as exc:
-            return _untrusted(base, model, attempt, DOWNGRADED, REFUSAL, str(exc))
+            return kept or _untrusted(base, model, attempt, DOWNGRADED, REFUSAL, str(exc))
         except LLMError as exc:
-            return _untrusted(base, model, attempt, FAILED, LLM_ERROR, str(exc))
+            return kept or _untrusted(base, model, attempt, FAILED, LLM_ERROR, str(exc))
         try:
             payload = parse_response(text)
         except ResponseError as exc:
-            error = str(exc)
+            if kept:
+                return kept
+            invalid += 1
+            if invalid == 2:
+                reason = f"invalid response after one retry: {exc}"
+                return _untrusted(base, model, attempt, DOWNGRADED, INVALID_RESPONSE, reason)
+            follow_up = (
+                f"\n\nYour previous answer was rejected ({exc}). "
+                "Answer again with only the JSON object."
+            )
             continue
         bad = check_citations(payload, bundle)
         if bad:
             unknown = tuple(dict.fromkeys(b for b in bad if not b.startswith("claim ")))
-            return _untrusted(
+            return kept or _untrusted(
                 base,
                 model,
                 attempt,
@@ -702,7 +761,7 @@ def diagnose_bundle(
                 unknown=unknown,
                 proposed=payload,
             )
-        return Diagnosis(
+        diagnosis = Diagnosis(
             **base,
             root_cause=payload["root_cause"],
             confidence=round(float(payload["confidence"]), 4),
@@ -714,10 +773,17 @@ def diagnose_bundle(
             status=ACCEPTED,
             model=model,
             attempts=attempt,
+            first_answer=first.root_cause if first else None,
         )
-    return _untrusted(
-        base, model, 2, DOWNGRADED, INVALID_RESPONSE, f"invalid response after one retry: {error}"
-    )
+        doubt = None if first else contradiction(diagnosis.root_cause, bundle)
+        if doubt is None:
+            return diagnosis
+        first = diagnosis
+        follow_up = (
+            f"\n\nYou answered {diagnosis.root_cause}, but {doubt}. Check that item against the "
+            "failures and answer again with only the JSON object: change the root cause if the "
+            "evidence supports another one, or keep it and say why in a claim that cites the item."
+        )
 
 
 def _untrusted(

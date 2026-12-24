@@ -509,10 +509,34 @@ def agent_table(report: dict[str, Any]) -> str:
             f"| Fix success (passes shadow promotion) | "
             f"**{_frac([fix['promoted'], fix['attempts']])}** |"
         )
+        if fix.get("exact"):
+            lines.append(
+                f"| Fixes that give exactly the original code's output | "
+                f"{_frac([fix['exact'][0], fix['attempts']])} |"
+            )
+        if fix.get("after_a_failed_try"):
+            lines.append(
+                f"| Fixes promoted after an earlier one failed its checks | "
+                f"{fix['after_a_failed_try']} |"
+            )
         if fix.get("failures"):
             reasons = "; ".join(f"{k}: {v}" for k, v in fix["failures"].items())
             lines.append(f"| Fix failure reasons | {reasons} |")
         lines.append(f"| Fixes: tokens and cost | {_usage_cell(fix)} |")
+    new = report.get("propose_new_data")
+    if new:
+        m = new["meta"]
+        notes.append(
+            f"New data: model `{new['model']}`{llm_settings(m)}, {m['date'][:10]}, commit "
+            f"`{(m.get('git_commit') or 'unknown')[:10]}`, {new['cases']} cases x "
+            f"{new['repeats']} repeat(s), dry run."
+        )
+        lines.append(f"| New formats fixed, with the exact output | **{_frac(new['fixed'])}** |")
+        lines.append(f"| Lost data left alone | {_frac(new['left_alone'])} |")
+        if new.get("failures"):
+            reasons = "; ".join(f"{k}: {v}" for k, v in new["failures"].items())
+            lines.append(f"| New data: failure reasons | {reasons} |")
+        lines.append(f"| New data: tokens and cost | {_usage_cell(new)} |")
     note = report.get("note", "")
     return " ".join(notes) + (f" {note}" if note else "") + "\n\n" + "\n".join(lines)
 
@@ -529,7 +553,7 @@ def not_real(report: dict[str, Any]) -> list[str]:
     """Sections of an agent report that did not come from a real model."""
     return [
         name
-        for name in ("diagnose", "propose")
+        for name in ("diagnose", "propose", "propose_new_data")
         if name in report and not report[name].get("meta", {}).get("real_model")
     ]
 

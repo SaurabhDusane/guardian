@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import re
 import threading
@@ -22,6 +23,7 @@ from guardian.agent.diagnose import (
     RESPONSE_SCHEMA,
     SYSTEM_PROMPT,
     AnthropicClient,
+    Diagnosis,
     FakeClient,
     LLMConfig,
     LLMConfigError,
@@ -31,6 +33,7 @@ from guardian.agent.diagnose import (
     OllamaClient,
     RecordingClient,
     Usage,
+    contradiction,
     diagnose,
     diagnose_bundle,
     make_client,
@@ -85,6 +88,65 @@ def test_invalid_json_is_retried_once_then_accepted() -> None:
     assert (d.status, d.root_cause, d.attempts) == (ACCEPTED, "upstream_data_drift", 2)
     assert len(client.calls) == 2
     assert "previous answer was rejected (invalid JSON" in client.calls[1].prompt
+
+
+def _bundle(changed: bool, missing: tuple[str, ...] = ()) -> EvidenceBundle:
+    """BUNDLE with what Guardian measured about the code and the output's structure."""
+    schema = {"missing_vs_last_good": list(missing), "added_vs_last_good": [], "kind_changes": []}
+    return dataclasses.replace(
+        BUNDLE,
+        items=(
+            *BUNDLE.items,
+            EvidenceItem("E90", "schema_diff", "schema", schema),
+            EvidenceItem("E91", "code_change", "code", {"changed": changed}),
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    ("root_cause", "changed", "missing", "doubted_by"),
+    [
+        ("upstream_data_drift", False, (), None),
+        ("upstream_data_drift", True, (), "E91"),
+        ("upstream_data_drift", False, ("id",), "E90"),
+        ("schema_change", False, ("id",), None),
+        ("schema_change", False, (), "E90"),
+        ("schema_change", True, ("id",), "E91"),
+        ("code_bug", True, (), None),
+        ("code_bug", False, ("id",), None),  # old code can still have a bug
+        ("unknown", True, ("id",), None),
+    ],
+)
+def test_contradiction_compares_the_answer_with_what_was_measured(
+    root_cause, changed, missing, doubted_by
+) -> None:
+    doubt = contradiction(root_cause, _bundle(changed, missing))
+    assert (doubt is None) if doubted_by is None else doubt.startswith(doubted_by)
+    assert contradiction(root_cause, BUNDLE) is None  # nothing measured, nothing to say
+
+
+def test_a_contradicted_answer_gets_one_second_look() -> None:
+    bundle = _bundle(changed=True)
+    drift, bug = answer("upstream_data_drift"), answer("code_bug")
+
+    def look(*answers: str):
+        client = FakeClient({"k": list(answers)})
+        return diagnose_bundle(bundle, client, key="k"), client.calls
+
+    d, calls = look(drift, bug)  # it changes its mind
+    assert (d.root_cause, d.first_answer, d.attempts) == ("code_bug", "upstream_data_drift", 2)
+    assert "You answered upstream_data_drift, but E91" in calls[1].prompt
+    assert calls[1].prompt.startswith(calls[0].prompt)
+    d, calls = look(drift)  # it keeps its answer, and is not asked again
+    assert (d.status, d.root_cause, d.attempts) == (ACCEPTED, "upstream_data_drift", 2)
+    d, calls = look(bug)  # nothing to question
+    assert d.first_answer is None and len(calls) == 1
+    for unusable in ("not json", answer("code_bug", ("E404",))):  # the first answer stands
+        d, calls = look(drift, unusable)
+        assert (d.status, d.root_cause) == (ACCEPTED, "upstream_data_drift") and len(calls) == 2
+    d, calls = look("not json", drift, bug)  # an invalid answer does not use up the look
+    assert (d.root_cause, d.attempts) == ("code_bug", 3)
+    assert Diagnosis.from_dict(d.to_dict()) == d
 
 
 @pytest.mark.parametrize(

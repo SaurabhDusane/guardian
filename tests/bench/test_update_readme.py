@@ -179,6 +179,18 @@ def test_agent_table_quotes_the_eval(agent_report) -> None:
     assert "unit tests failed: 2" in table and "cost unknown (no prices)" in table
 
 
+def test_agent_table_includes_new_data_and_exact_output(agent_report) -> None:
+    fix = agent_report["propose"] | {"exact": [5, 8], "after_a_failed_try": 1}
+    new = {**fix, "cases": 10, "attempts": 10, "fixed": [6, 8], "left_alone": [2, 2]}
+    table = update_readme.agent_table({**agent_report, "propose": fix, "propose_new_data": new})
+    assert "| Fixes that give exactly the original code's output | 62.5% (5/8) |" in table
+    assert "| Fixes promoted after an earlier one failed its checks | 1 |" in table
+    assert "| New formats fixed, with the exact output | **75.0% (6/8)** |" in table
+    assert "| Lost data left alone | 100.0% (2/2) |" in table and "10 cases x" in table
+    fake = {"propose_new_data": {**new, "meta": {**new["meta"], "real_model": False}}}
+    assert update_readme.not_real(fake) == ["propose_new_data"]
+
+
 def test_agent_table_fills_the_readme_and_refuses_fake_answers(
     tmp_path, agent_report, monkeypatch
 ) -> None:
