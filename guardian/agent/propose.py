@@ -554,7 +554,7 @@ class UnitTestResult:
     command: str
     returncode: int | None
     output: str
-    errors: tuple[str, ...] = ()  # the first line of each error, without any data after it
+    errors: tuple[str, ...] = ()  # the first line of each error; it can quote the tests' data
 
     def to_dict(self) -> dict[str, Any]:
         return dataclasses.asdict(self) | {"errors": list(self.errors)}
@@ -1302,7 +1302,9 @@ def _record_note(
 def _failed_fix(g: Any, proposal: Proposal, plan: FixPlan) -> str:
     """What the model is told about a fix that failed: its code and what went wrong.
 
-    The unit tests' output is reduced to the first line of each error, and redacted
+    The unit tests' output is reduced to the first line of each error, or to its type
+    when the pipeline redacts columns: it can quote the tests' own rows, whose values
+    Guardian does not know. The shadow run's messages say more anyway, and redacted
     columns are masked here like everywhere else in a prompt.
     """
     frames: list[pd.DataFrame | None] = []
@@ -1311,7 +1313,17 @@ def _failed_fix(g: Any, proposal: Proposal, plan: FixPlan) -> str:
     with contextlib.suppress(GuardianError):
         frames.append(failing_output(g, proposal.block, proposal.run_id))
     redactor = _redactor(g, proposal.block, *frames)
-    problems = "\n".join(f"- {redactor.text(r)}" for r in proposal.reasons)
+    reasons = list(proposal.reasons)
+    if redactor.columns and proposal.tests is not None and not proposal.tests.passed:
+        types = (e.partition(":")[0] for e in proposal.tests.errors)
+        named = [t for t in dict.fromkeys(types) if t.replace(".", "").isidentifier()]
+        reasons = [
+            f"unit tests failed: {', '.join(named) or 'no details'}"
+            if r.startswith("unit tests failed")
+            else r
+            for r in reasons
+        ]
+    problems = "\n".join(f"- {redactor.text(r)}" for r in reasons)
     return (
         f"<failed_fix action={plan.action!r} name={plan.name!r}>\n{plan.code.strip()}\n"
         f"</failed_fix>\n<problems>\n{problems}\n</problems>"

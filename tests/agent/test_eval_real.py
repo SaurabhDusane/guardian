@@ -476,3 +476,7 @@ def test_no_redacted_value_reaches_the_model_through_a_failed_fix(tmp_path, proj
     for request in client.calls:
         leaked = sorted(v for v in values if v in request.prompt)
         assert not leaked, leaked[:5]
+    # Nor a piece of one: pytest prints the tests' own rows, with long values cut short.
+    ends = {v[-8:] for v in values}
+    failed = last[last.index("<failed_fix") :]
+    assert "unit tests failed: " in failed and not [e for e in ends if e in failed]

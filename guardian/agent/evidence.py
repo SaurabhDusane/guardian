@@ -66,6 +66,10 @@ REDACTED = "<redacted>"
 # mask unrelated words).
 MIN_SCRUB_LENGTH = 3
 
+# A value cut short in printed output, such as "...na@example.com" in a DataFrame.
+_ELLIPSIS = re.compile(r"\.\.\.|…")
+_CUT_SHORT = re.compile(r"([^\s'\"(),;<>=]*?)(\.\.\.|…)([^\s'\"(),;<>=]*)")
+
 # Bookkeeping events that say nothing about a failure, and diagnoses themselves (a
 # bundle must not depend on earlier diagnoses of the same run).
 _SKIPPED_EVENTS = frozenset(
@@ -240,7 +244,18 @@ class Redactor:
         for value in self._values:
             if value in text:
                 text = text.replace(value, REDACTED)
+        if self._values and _ELLIPSIS.search(text):
+            text = _CUT_SHORT.sub(self._mask_cut_short, text)
         return text
+
+    def _mask_cut_short(self, match: re.Match[str]) -> str:
+        """A printed DataFrame shortens long values: mask what is left of a redacted one."""
+        head, dots, tail = match.groups()
+        if len(head) >= MIN_SCRUB_LENGTH and any(v.startswith(head) for v in self._values):
+            head = REDACTED
+        if len(tail) >= MIN_SCRUB_LENGTH and any(v.endswith(tail) for v in self._values):
+            tail = REDACTED
+        return head + dots + tail
 
     def scrub(self, obj: Any) -> Any:
         """Mask redacted values anywhere in a JSON-like structure."""

@@ -1117,8 +1117,27 @@ check:
 `bench/agent_eval.json`. It refuses sections produced from recorded answers.
 
 <!-- agent-eval:start -->
-_Not recorded yet: nothing here comes from a real model until the commands above have
-been run with `--real`._
+Diagnosis: model `qwen3.5:4b` (Ollama, thinking off), 2026-12-24, commit `1f222e6424`, 32 cases x 1 repeat(s). Fixes: model `qwen3.5:4b` (Ollama, thinking off), 2026-12-24, commit `1f222e6424`, 8 code_bug cases x 1 repeat(s), dry run. New data: model `qwen3.5:4b` (Ollama, thinking off), 2026-12-24, commit `1f222e6424`, 10 cases x 1 repeat(s), dry run. All numbers come from synthetic faults injected into the demo pipeline's generated data (one fault type per case, labeled by construction), not from real incidents.
+
+| Measurement | Result |
+|---|---|
+| Diagnosis accuracy | **100.0% (32/32)** |
+| The same cases by a rule on two measured facts, no model | 100.0% (32/32) |
+| Accuracy on code_bug faults | 100.0% (8/8) |
+| Accuracy on corrupt_rows faults | 100.0% (8/8) |
+| Accuracy on null_burst faults | 100.0% (8/8) |
+| Accuracy on schema_drift faults | 100.0% (8/8) |
+| Answers rejected for citing nonexistent evidence | 0.0% (0/32) |
+| Expected calibration error | 0.034 |
+| Diagnosis: median latency per case | 302.3332 s |
+| Diagnosis: tokens and cost | 358,196 in / 9,429 out, no API cost |
+| Fix success (passes shadow promotion) | **100.0% (8/8)** |
+| Fixes that give exactly the original code's output | 100.0% (8/8) |
+| Fixes: tokens and cost | 231,144 in / 4,840 out, no API cost |
+| New formats fixed, with the exact output | **12.5% (1/8)** |
+| Lost data left alone | 100.0% (2/2) |
+| New data: failure reasons | a note instead of a fix: 1; no usable fix plan: 2; unit tests failed: 4 |
+| New data: tokens and cost | 420,411 in / 20,562 out, no API cost |
 <!-- agent-eval:end -->
 
 How to read these numbers:
@@ -1130,6 +1149,9 @@ How to read these numbers:
 - **The code_bug fixes can mostly be copied.** The last good code is in the evidence, so
   restoring it is often the right fix, and undoing the change by hand would do as well.
 - **New data is the harder test,** because there is no earlier code to copy.
+- **The agent was improved on these same cases.** On its first run it got 30 of 32 diagnoses
+  and 6 of 8 fixes (5 with the exact output). Its failures led to the second look and the
+  second try, so the scores above are not from unseen cases. The new-data score is a first run.
 - The sets are small, so one case moves a score by several points.
 
 ## Self-healing loop
@@ -1209,7 +1231,8 @@ branch:
 5. **Try again.** A fix that fails goes back to the model with its code and the reasons,
    and the model can answer with another one: at most three fixes in all, and the same
    fix twice ends it. Error messages can quote data, so redacted columns are masked in
-   them too, and of the unit tests' output only the first line of each error is sent.
+   them too, also when a printed table cut them short. The unit tests can quote rows of
+   their own, so with redacted columns only the type of each of their errors is sent.
 
 Everything lands in `.guardian/proposals/<block>/<run_id>/`: `proposal.json`,
 `patch.diff`, `pr_body.md` (or `note.md`) and a copy of the patched file. Every attempt

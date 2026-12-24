@@ -8,12 +8,14 @@ import shutil
 import subprocess
 from datetime import UTC, datetime, timedelta
 
+import pandas as pd
 import pytest
 
 from guardian.agent.evidence import (
     REDACTED,
     EvidenceBundle,
     EvidenceError,
+    Redactor,
     build_evidence,
     default_run,
     git_history,
@@ -337,3 +339,13 @@ def test_drift_details_are_evidence_and_redacted(tmp_path, role: str) -> None:
     for column in item.data["columns"]:
         assert column["top_now"] in (REDACTED, []) and column["mean_now"] in (REDACTED, None)
     assert b.of_kind("validation_rule")[0].data["rule"] == "drift"
+
+
+def test_a_redacted_value_cut_short_by_a_printed_table_is_masked() -> None:
+    frame = pd.DataFrame({"mail": ["anna.k@example.com"], "city": ["Trondheim"]})
+    redactor = Redactor(["mail"], [frame])
+    for text in ("...k@example.com", "anna.k@ex...", "('x', ...@example.com)", "…example.com"):
+        masked = redactor.text(text)
+        assert REDACTED in masked and "example" not in masked and "anna" not in masked, masked
+    assert redactor.text("...ondheim and more...") == "...ondheim and more..."  # not redacted
+    assert redactor.text("wait...ok") == "wait...ok"

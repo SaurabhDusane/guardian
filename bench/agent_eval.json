@@ -1,0 +1,1489 @@
+{
+  "diagnose": {
+    "accuracy": 1.0,
+    "agreement": null,
+    "answers": 32,
+    "by_fault": {
+      "code_bug": [
+        8,
+        8
+      ],
+      "corrupt_rows": [
+        8,
+        8
+      ],
+      "null_burst": [
+        8,
+        8
+      ],
+      "schema_drift": [
+        8,
+        8
+      ]
+    },
+    "by_role": {
+      "fallback_protected": [
+        4,
+        4
+      ],
+      "fallback_source": [
+        4,
+        4
+      ],
+      "leaf": [
+        8,
+        8
+      ],
+      "multi_dependent": [
+        4,
+        4
+      ],
+      "source": [
+        4,
+        4
+      ],
+      "unprotected": [
+        20,
+        20
+      ]
+    },
+    "calibration": [
+      {
+        "accuracy": null,
+        "answers": 0,
+        "bucket": "[0.0, 0.5)",
+        "correct": 0,
+        "mean_confidence": null
+      },
+      {
+        "accuracy": null,
+        "answers": 0,
+        "bucket": "[0.5, 0.7)",
+        "correct": 0,
+        "mean_confidence": null
+      },
+      {
+        "accuracy": null,
+        "answers": 0,
+        "bucket": "[0.7, 0.9)",
+        "correct": 0,
+        "mean_confidence": null
+      },
+      {
+        "accuracy": 1.0,
+        "answers": 32,
+        "bucket": "[0.9, 1.0]",
+        "correct": 32,
+        "mean_confidence": 0.9662
+      }
+    ],
+    "cases": 32,
+    "confusion": {
+      "code_bug": {
+        "code_bug": 8,
+        "schema_change": 0,
+        "unknown": 0,
+        "upstream_data_drift": 0
+      },
+      "schema_change": {
+        "code_bug": 0,
+        "schema_change": 8,
+        "unknown": 0,
+        "upstream_data_drift": 0
+      },
+      "unknown": {
+        "code_bug": 0,
+        "schema_change": 0,
+        "unknown": 0,
+        "upstream_data_drift": 0
+      },
+      "upstream_data_drift": {
+        "code_bug": 0,
+        "schema_change": 0,
+        "unknown": 0,
+        "upstream_data_drift": 16
+      }
+    },
+    "correct": 32,
+    "expected_calibration_error": 0.0338,
+    "median_latency_s": 302.3332,
+    "meta": {
+      "cases": 32,
+      "date": "2026-12-24T21:36:10+00:00",
+      "filters": {
+        "blocks": [],
+        "faults": [],
+        "max_cases": null,
+        "roles": []
+      },
+      "git_commit": "1f222e642485ef7a1f94b907940e44431a6573be",
+      "git_dirty": false,
+      "llm": {
+        "max_tokens": 4096,
+        "provider": "ollama",
+        "thinking": false
+      },
+      "model": "qwen3.5:4b",
+      "note": "All numbers come from synthetic faults injected into the demo pipeline's generated data (one fault type per case, labeled by construction), not from real incidents.",
+      "real_model": true,
+      "repeats": 1,
+      "seed": 0
+    },
+    "model": "qwen3.5:4b",
+    "rejected_bad_citation": 0,
+    "rejected_rate": 0.0,
+    "rejections": {},
+    "repeats": 1,
+    "results": [
+      {
+        "attempts": 1,
+        "block": "b1_ingest",
+        "cached": true,
+        "case": "b1_ingest:schema_drift",
+        "citations_valid": true,
+        "confidence": 1.0,
+        "correct": true,
+        "fault": "schema_drift",
+        "first_answer": null,
+        "input_tokens": 6238,
+        "label": "schema_change",
+        "latency_s": 161.4494,
+        "outcome": "ROLLBACK",
+        "output_tokens": 216,
+        "predicted": "schema_change",
+        "rejection": null,
+        "repeat": 0,
+        "roles": [
+          "source",
+          "unprotected"
+        ],
+        "status": "accepted"
+      },
+      {
+        "attempts": 1,
+        "block": "b1_ingest",
+        "cached": true,
+        "case": "b1_ingest:corrupt_rows",
+        "citations_valid": true,
+        "confidence": 0.9,
+        "correct": true,
+        "fault": "corrupt_rows",
+        "first_answer": null,
+        "input_tokens": 7401,
+        "label": "upstream_data_drift",
+        "latency_s": 212.305,
+        "outcome": "ROLLBACK",
+        "output_tokens": 309,
+        "predicted": "upstream_data_drift",
+        "rejection": null,
+        "repeat": 0,
+        "roles": [
+          "source",
+          "unprotected"
+        ],
+        "status": "accepted"
+      },
+      {
+        "attempts": 1,
+        "block": "b1_ingest",
+        "cached": true,
+        "case": "b1_ingest:null_burst",
+        "citations_valid": true,
+        "confidence": 0.95,
+        "correct": true,
+        "fault": "null_burst",
+        "first_answer": null,
+        "input_tokens": 6920,
+        "label": "upstream_data_drift",
+        "latency_s": 188.1387,
+        "outcome": "ROLLBACK",
+        "output_tokens": 253,
+        "predicted": "upstream_data_drift",
+        "rejection": null,
+        "repeat": 0,
+        "roles": [
+          "source",
+          "unprotected"
+        ],
+        "status": "accepted"
+      },
+      {
+        "attempts": 1,
+        "block": "b1_ingest",
+        "cached": true,
+        "case": "b1_ingest:code_bug",
+        "citations_valid": true,
+        "confidence": 1.0,
+        "correct": true,
+        "fault": "code_bug",
+        "first_answer": null,
+        "input_tokens": 7849,
+        "label": "code_bug",
+        "latency_s": 184.5157,
+        "outcome": "ROLLBACK",
+        "output_tokens": 179,
+        "predicted": "code_bug",
+        "rejection": null,
+        "repeat": 0,
+        "roles": [
+          "source",
+          "unprotected"
+        ],
+        "status": "accepted"
+      },
+      {
+        "attempts": 2,
+        "block": "b2_parse",
+        "cached": false,
+        "case": "b2_parse:schema_drift",
+        "citations_valid": true,
+        "confidence": 0.95,
+        "correct": true,
+        "fault": "schema_drift",
+        "first_answer": "upstream_data_drift",
+        "input_tokens": 17770,
+        "label": "schema_change",
+        "latency_s": 506.1405,
+        "outcome": "ROLLBACK",
+        "output_tokens": 669,
+        "predicted": "schema_change",
+        "rejection": null,
+        "repeat": 0,
+        "roles": [
+          "unprotected"
+        ],
+        "status": "accepted"
+      },
+      {
+        "attempts": 1,
+        "block": "b2_parse",
+        "cached": true,
+        "case": "b2_parse:corrupt_rows",
+        "citations_valid": true,
+        "confidence": 0.92,
+        "correct": true,
+        "fault": "corrupt_rows",
+        "first_answer": null,
+        "input_tokens": 11298,
+        "label": "upstream_data_drift",
+        "latency_s": 319.3296,
+        "outcome": "ROLLBACK",
+        "output_tokens": 325,
+        "predicted": "upstream_data_drift",
+        "rejection": null,
+        "repeat": 0,
+        "roles": [
+          "unprotected"
+        ],
+        "status": "accepted"
+      },
+      {
+        "attempts": 1,
+        "block": "b2_parse",
+        "cached": true,
+        "case": "b2_parse:null_burst",
+        "citations_valid": true,
+        "confidence": 0.95,
+        "correct": true,
+        "fault": "null_burst",
+        "first_answer": null,
+        "input_tokens": 12179,
+        "label": "upstream_data_drift",
+        "latency_s": 361.7578,
+        "outcome": "ROLLBACK",
+        "output_tokens": 332,
+        "predicted": "upstream_data_drift",
+        "rejection": null,
+        "repeat": 0,
+        "roles": [
+          "unprotected"
+        ],
+        "status": "accepted"
+      },
+      {
+        "attempts": 1,
+        "block": "b2_parse",
+        "cached": true,
+        "case": "b2_parse:code_bug",
+        "citations_valid": true,
+        "confidence": 0.95,
+        "correct": true,
+        "fault": "code_bug",
+        "first_answer": null,
+        "input_tokens": 10188,
+        "label": "code_bug",
+        "latency_s": 351.7693,
+        "outcome": "ROLLBACK",
+        "output_tokens": 222,
+        "predicted": "code_bug",
+        "rejection": null,
+        "repeat": 0,
+        "roles": [
+          "unprotected"
+        ],
+        "status": "accepted"
+      },
+      {
+        "attempts": 1,
+        "block": "b3_standardize",
+        "cached": true,
+        "case": "b3_standardize:schema_drift",
+        "citations_valid": true,
+        "confidence": 0.95,
+        "correct": true,
+        "fault": "schema_drift",
+        "first_answer": null,
+        "input_tokens": 10653,
+        "label": "schema_change",
+        "latency_s": 285.3368,
+        "outcome": "ROLLBACK",
+        "output_tokens": 192,
+        "predicted": "schema_change",
+        "rejection": null,
+        "repeat": 0,
+        "roles": [
+          "unprotected"
+        ],
+        "status": "accepted"
+      },
+      {
+        "attempts": 1,
+        "block": "b3_standardize",
+        "cached": true,
+        "case": "b3_standardize:corrupt_rows",
+        "citations_valid": true,
+        "confidence": 0.95,
+        "correct": true,
+        "fault": "corrupt_rows",
+        "first_answer": null,
+        "input_tokens": 13547,
+        "label": "upstream_data_drift",
+        "latency_s": 378.1295,
+        "outcome": "ROLLBACK",
+        "output_tokens": 289,
+        "predicted": "upstream_data_drift",
+        "rejection": null,
+        "repeat": 0,
+        "roles": [
+          "unprotected"
+        ],
+        "status": "accepted"
+      },
+      {
+        "attempts": 1,
+        "block": "b3_standardize",
+        "cached": true,
+        "case": "b3_standardize:null_burst",
+        "citations_valid": true,
+        "confidence": 0.95,
+        "correct": true,
+        "fault": "null_burst",
+        "first_answer": null,
+        "input_tokens": 12288,
+        "label": "upstream_data_drift",
+        "latency_s": 339.0713,
+        "outcome": "ROLLBACK",
+        "output_tokens": 366,
+        "predicted": "upstream_data_drift",
+        "rejection": null,
+        "repeat": 0,
+        "roles": [
+          "unprotected"
+        ],
+        "status": "accepted"
+      },
+      {
+        "attempts": 2,
+        "block": "b3_standardize",
+        "cached": true,
+        "case": "b3_standardize:code_bug",
+        "citations_valid": true,
+        "confidence": 1.0,
+        "correct": true,
+        "fault": "code_bug",
+        "first_answer": "upstream_data_drift",
+        "input_tokens": 27494,
+        "label": "code_bug",
+        "latency_s": 703.2123,
+        "outcome": "ROLLBACK",
+        "output_tokens": 482,
+        "predicted": "code_bug",
+        "rejection": null,
+        "repeat": 0,
+        "roles": [
+          "unprotected"
+        ],
+        "status": "accepted"
+      },
+      {
+        "attempts": 1,
+        "block": "b4_clean",
+        "cached": true,
+        "case": "b4_clean:schema_drift",
+        "citations_valid": true,
+        "confidence": 0.95,
+        "correct": true,
+        "fault": "schema_drift",
+        "first_answer": null,
+        "input_tokens": 11619,
+        "label": "schema_change",
+        "latency_s": 324.7477,
+        "outcome": "ROLLBACK",
+        "output_tokens": 227,
+        "predicted": "schema_change",
+        "rejection": null,
+        "repeat": 0,
+        "roles": [
+          "unprotected"
+        ],
+        "status": "accepted"
+      },
+      {
+        "attempts": 1,
+        "block": "b4_clean",
+        "cached": true,
+        "case": "b4_clean:corrupt_rows",
+        "citations_valid": true,
+        "confidence": 0.92,
+        "correct": true,
+        "fault": "corrupt_rows",
+        "first_answer": null,
+        "input_tokens": 16829,
+        "label": "upstream_data_drift",
+        "latency_s": 539.8787,
+        "outcome": "ROLLBACK",
+        "output_tokens": 408,
+        "predicted": "upstream_data_drift",
+        "rejection": null,
+        "repeat": 0,
+        "roles": [
+          "unprotected"
+        ],
+        "status": "accepted"
+      },
+      {
+        "attempts": 1,
+        "block": "b4_clean",
+        "cached": true,
+        "case": "b4_clean:null_burst",
+        "citations_valid": true,
+        "confidence": 0.95,
+        "correct": true,
+        "fault": "null_burst",
+        "first_answer": null,
+        "input_tokens": 13830,
+        "label": "upstream_data_drift",
+        "latency_s": 436.8,
+        "outcome": "ROLLBACK",
+        "output_tokens": 437,
+        "predicted": "upstream_data_drift",
+        "rejection": null,
+        "repeat": 0,
+        "roles": [
+          "unprotected"
+        ],
+        "status": "accepted"
+      },
+      {
+        "attempts": 1,
+        "block": "b4_clean",
+        "cached": true,
+        "case": "b4_clean:code_bug",
+        "citations_valid": true,
+        "confidence": 0.95,
+        "correct": true,
+        "fault": "code_bug",
+        "first_answer": null,
+        "input_tokens": 16393,
+        "label": "code_bug",
+        "latency_s": 450.5894,
+        "outcome": "ROLLBACK",
+        "output_tokens": 231,
+        "predicted": "code_bug",
+        "rejection": null,
+        "repeat": 0,
+        "roles": [
+          "unprotected"
+        ],
+        "status": "accepted"
+      },
+      {
+        "attempts": 1,
+        "block": "b5_normalize",
+        "cached": true,
+        "case": "b5_normalize:schema_drift",
+        "citations_valid": true,
+        "confidence": 1.0,
+        "correct": true,
+        "fault": "schema_drift",
+        "first_answer": null,
+        "input_tokens": 7689,
+        "label": "schema_change",
+        "latency_s": 221.8366,
+        "outcome": "ROLLBACK",
+        "output_tokens": 303,
+        "predicted": "schema_change",
+        "rejection": null,
+        "repeat": 0,
+        "roles": [
+          "unprotected",
+          "fallback_source",
+          "multi_dependent"
+        ],
+        "status": "accepted"
+      },
+      {
+        "attempts": 1,
+        "block": "b5_normalize",
+        "cached": true,
+        "case": "b5_normalize:corrupt_rows",
+        "citations_valid": true,
+        "confidence": 0.95,
+        "correct": true,
+        "fault": "corrupt_rows",
+        "first_answer": null,
+        "input_tokens": 13751,
+        "label": "upstream_data_drift",
+        "latency_s": 416.5147,
+        "outcome": "ROLLBACK",
+        "output_tokens": 309,
+        "predicted": "upstream_data_drift",
+        "rejection": null,
+        "repeat": 0,
+        "roles": [
+          "unprotected",
+          "fallback_source",
+          "multi_dependent"
+        ],
+        "status": "accepted"
+      },
+      {
+        "attempts": 1,
+        "block": "b5_normalize",
+        "cached": true,
+        "case": "b5_normalize:null_burst",
+        "citations_valid": true,
+        "confidence": 0.95,
+        "correct": true,
+        "fault": "null_burst",
+        "first_answer": null,
+        "input_tokens": 9262,
+        "label": "upstream_data_drift",
+        "latency_s": 247.109,
+        "outcome": "ROLLBACK",
+        "output_tokens": 231,
+        "predicted": "upstream_data_drift",
+        "rejection": null,
+        "repeat": 0,
+        "roles": [
+          "unprotected",
+          "fallback_source",
+          "multi_dependent"
+        ],
+        "status": "accepted"
+      },
+      {
+        "attempts": 1,
+        "block": "b5_normalize",
+        "cached": true,
+        "case": "b5_normalize:code_bug",
+        "citations_valid": true,
+        "confidence": 0.98,
+        "correct": true,
+        "fault": "code_bug",
+        "first_answer": null,
+        "input_tokens": 13713,
+        "label": "code_bug",
+        "latency_s": 439.2015,
+        "outcome": "ROLLBACK",
+        "output_tokens": 278,
+        "predicted": "code_bug",
+        "rejection": null,
+        "repeat": 0,
+        "roles": [
+          "unprotected",
+          "fallback_source",
+          "multi_dependent"
+        ],
+        "status": "accepted"
+      },
+      {
+        "attempts": 1,
+        "block": "b6_enrich",
+        "cached": true,
+        "case": "b6_enrich:schema_drift",
+        "citations_valid": true,
+        "confidence": 1.0,
+        "correct": true,
+        "fault": "schema_drift",
+        "first_answer": null,
+        "input_tokens": 8280,
+        "label": "schema_change",
+        "latency_s": 237.6397,
+        "outcome": "ROLLBACK",
+        "output_tokens": 208,
+        "predicted": "schema_change",
+        "rejection": null,
+        "repeat": 0,
+        "roles": [
+          "fallback_protected"
+        ],
+        "status": "accepted"
+      },
+      {
+        "attempts": 1,
+        "block": "b6_enrich",
+        "cached": true,
+        "case": "b6_enrich:corrupt_rows",
+        "citations_valid": true,
+        "confidence": 1.0,
+        "correct": true,
+        "fault": "corrupt_rows",
+        "first_answer": null,
+        "input_tokens": 11408,
+        "label": "upstream_data_drift",
+        "latency_s": 339.5507,
+        "outcome": "ROLLBACK",
+        "output_tokens": 329,
+        "predicted": "upstream_data_drift",
+        "rejection": null,
+        "repeat": 0,
+        "roles": [
+          "fallback_protected"
+        ],
+        "status": "accepted"
+      },
+      {
+        "attempts": 1,
+        "block": "b6_enrich",
+        "cached": true,
+        "case": "b6_enrich:null_burst",
+        "citations_valid": true,
+        "confidence": 0.95,
+        "correct": true,
+        "fault": "null_burst",
+        "first_answer": null,
+        "input_tokens": 9047,
+        "label": "upstream_data_drift",
+        "latency_s": 261.6432,
+        "outcome": "ROLLBACK",
+        "output_tokens": 278,
+        "predicted": "upstream_data_drift",
+        "rejection": null,
+        "repeat": 0,
+        "roles": [
+          "fallback_protected"
+        ],
+        "status": "accepted"
+      },
+      {
+        "attempts": 1,
+        "block": "b6_enrich",
+        "cached": true,
+        "case": "b6_enrich:code_bug",
+        "citations_valid": true,
+        "confidence": 1.0,
+        "correct": true,
+        "fault": "code_bug",
+        "first_answer": null,
+        "input_tokens": 10787,
+        "label": "code_bug",
+        "latency_s": 255.8005,
+        "outcome": "ROLLBACK",
+        "output_tokens": 176,
+        "predicted": "code_bug",
+        "rejection": null,
+        "repeat": 0,
+        "roles": [
+          "fallback_protected"
+        ],
+        "status": "accepted"
+      },
+      {
+        "attempts": 1,
+        "block": "b7_customers",
+        "cached": true,
+        "case": "b7_customers:schema_drift",
+        "citations_valid": true,
+        "confidence": 1.0,
+        "correct": true,
+        "fault": "schema_drift",
+        "first_answer": null,
+        "input_tokens": 6434,
+        "label": "schema_change",
+        "latency_s": 168.99,
+        "outcome": "ROLLBACK",
+        "output_tokens": 257,
+        "predicted": "schema_change",
+        "rejection": null,
+        "repeat": 0,
+        "roles": [
+          "leaf"
+        ],
+        "status": "accepted"
+      },
+      {
+        "attempts": 1,
+        "block": "b7_customers",
+        "cached": true,
+        "case": "b7_customers:corrupt_rows",
+        "citations_valid": true,
+        "confidence": 0.95,
+        "correct": true,
+        "fault": "corrupt_rows",
+        "first_answer": null,
+        "input_tokens": 12349,
+        "label": "upstream_data_drift",
+        "latency_s": 371.7211,
+        "outcome": "ROLLBACK",
+        "output_tokens": 295,
+        "predicted": "upstream_data_drift",
+        "rejection": null,
+        "repeat": 0,
+        "roles": [
+          "leaf"
+        ],
+        "status": "accepted"
+      },
+      {
+        "attempts": 1,
+        "block": "b7_customers",
+        "cached": true,
+        "case": "b7_customers:null_burst",
+        "citations_valid": true,
+        "confidence": 0.95,
+        "correct": true,
+        "fault": "null_burst",
+        "first_answer": null,
+        "input_tokens": 6754,
+        "label": "upstream_data_drift",
+        "latency_s": 269.1281,
+        "outcome": "ROLLBACK",
+        "output_tokens": 280,
+        "predicted": "upstream_data_drift",
+        "rejection": null,
+        "repeat": 0,
+        "roles": [
+          "leaf"
+        ],
+        "status": "accepted"
+      },
+      {
+        "attempts": 1,
+        "block": "b7_customers",
+        "cached": true,
+        "case": "b7_customers:code_bug",
+        "citations_valid": true,
+        "confidence": 1.0,
+        "correct": true,
+        "fault": "code_bug",
+        "first_answer": null,
+        "input_tokens": 12929,
+        "label": "code_bug",
+        "latency_s": 453.1036,
+        "outcome": "ROLLBACK",
+        "output_tokens": 272,
+        "predicted": "code_bug",
+        "rejection": null,
+        "repeat": 0,
+        "roles": [
+          "leaf"
+        ],
+        "status": "accepted"
+      },
+      {
+        "attempts": 1,
+        "block": "b8_aggregate",
+        "cached": true,
+        "case": "b8_aggregate:schema_drift",
+        "citations_valid": true,
+        "confidence": 1.0,
+        "correct": true,
+        "fault": "schema_drift",
+        "first_answer": null,
+        "input_tokens": 6247,
+        "label": "schema_change",
+        "latency_s": 188.6942,
+        "outcome": "ROLLBACK",
+        "output_tokens": 205,
+        "predicted": "schema_change",
+        "rejection": null,
+        "repeat": 0,
+        "roles": [
+          "leaf"
+        ],
+        "status": "accepted"
+      },
+      {
+        "attempts": 1,
+        "block": "b8_aggregate",
+        "cached": true,
+        "case": "b8_aggregate:corrupt_rows",
+        "citations_valid": true,
+        "confidence": 1.0,
+        "correct": true,
+        "fault": "corrupt_rows",
+        "first_answer": null,
+        "input_tokens": 9827,
+        "label": "upstream_data_drift",
+        "latency_s": 194.1678,
+        "outcome": "ROLLBACK",
+        "output_tokens": 293,
+        "predicted": "upstream_data_drift",
+        "rejection": null,
+        "repeat": 0,
+        "roles": [
+          "leaf"
+        ],
+        "status": "accepted"
+      },
+      {
+        "attempts": 1,
+        "block": "b8_aggregate",
+        "cached": true,
+        "case": "b8_aggregate:null_burst",
+        "citations_valid": true,
+        "confidence": 0.95,
+        "correct": true,
+        "fault": "null_burst",
+        "first_answer": null,
+        "input_tokens": 7782,
+        "label": "upstream_data_drift",
+        "latency_s": 162.5481,
+        "outcome": "ROLLBACK",
+        "output_tokens": 326,
+        "predicted": "upstream_data_drift",
+        "rejection": null,
+        "repeat": 0,
+        "roles": [
+          "leaf"
+        ],
+        "status": "accepted"
+      },
+      {
+        "attempts": 1,
+        "block": "b8_aggregate",
+        "cached": true,
+        "case": "b8_aggregate:code_bug",
+        "citations_valid": true,
+        "confidence": 1.0,
+        "correct": true,
+        "fault": "code_bug",
+        "first_answer": null,
+        "input_tokens": 9441,
+        "label": "code_bug",
+        "latency_s": 179.8625,
+        "outcome": "ROLLBACK",
+        "output_tokens": 252,
+        "predicted": "code_bug",
+        "rejection": null,
+        "repeat": 0,
+        "roles": [
+          "leaf"
+        ],
+        "status": "accepted"
+      }
+    ],
+    "rule_correct": 32,
+    "second_looks": [
+      2,
+      2
+    ],
+    "usage": {
+      "billed_cost_usd": null,
+      "billed_input_tokens": 8943,
+      "billed_output_tokens": 256,
+      "cached_calls": 33,
+      "calls": 34,
+      "cost_usd": null,
+      "input_tokens": 358196,
+      "output_tokens": 9429,
+      "prices": {
+        "input_per_mtok": null,
+        "output_per_mtok": null
+      },
+      "tokens_estimated": false
+    }
+  },
+  "format": 1,
+  "note": "All numbers come from synthetic faults injected into the demo pipeline's generated data (one fault type per case, labeled by construction), not from real incidents.",
+  "propose": {
+    "after_a_failed_try": 0,
+    "agreement": null,
+    "attempts": 8,
+    "by_role": {
+      "fallback_protected": [
+        1,
+        1
+      ],
+      "fallback_source": [
+        1,
+        1
+      ],
+      "leaf": [
+        2,
+        2
+      ],
+      "multi_dependent": [
+        1,
+        1
+      ],
+      "source": [
+        1,
+        1
+      ],
+      "unprotected": [
+        5,
+        5
+      ]
+    },
+    "cases": 8,
+    "exact": [
+      8,
+      8
+    ],
+    "failures": {},
+    "fix_success_rate": 1.0,
+    "fixed": [
+      8,
+      8
+    ],
+    "left_alone": [
+      0,
+      0
+    ],
+    "median_latency_s": 792.7472,
+    "meta": {
+      "cases": 8,
+      "date": "2026-12-24T21:35:26+00:00",
+      "filters": {
+        "blocks": [],
+        "faults": [
+          "code_bug"
+        ],
+        "max_cases": null,
+        "roles": []
+      },
+      "git_commit": "1f222e642485ef7a1f94b907940e44431a6573be",
+      "git_dirty": false,
+      "llm": {
+        "max_tokens": 4096,
+        "provider": "ollama",
+        "thinking": false
+      },
+      "model": "qwen3.5:4b",
+      "note": "All numbers come from synthetic faults injected into the demo pipeline's generated data (one fault type per case, labeled by construction), not from real incidents.",
+      "real_model": true,
+      "repeats": 1,
+      "seed": 0
+    },
+    "model": "qwen3.5:4b",
+    "new_data": false,
+    "ok": 8,
+    "promoted": 8,
+    "repeats": 1,
+    "results": [
+      {
+        "block": "b1_ingest",
+        "cached": true,
+        "case": "b1_ingest:code_bug",
+        "detail": "code_bug(0.5)",
+        "diagnosed": "code_bug",
+        "exact": true,
+        "failure": null,
+        "fixable": true,
+        "input_tokens": 27497,
+        "latency_s": 485.2746,
+        "ok": true,
+        "output_tokens": 622,
+        "promoted": true,
+        "proposal": "ready",
+        "reason": "promoted",
+        "repeat": 0,
+        "roles": [
+          "source",
+          "unprotected"
+        ],
+        "tries": 1
+      },
+      {
+        "block": "b2_parse",
+        "cached": true,
+        "case": "b2_parse:code_bug",
+        "detail": "code_bug(0.5)",
+        "diagnosed": "code_bug",
+        "exact": true,
+        "failure": null,
+        "fixable": true,
+        "input_tokens": 22554,
+        "latency_s": 648.0986,
+        "ok": true,
+        "output_tokens": 438,
+        "promoted": true,
+        "proposal": "ready",
+        "reason": "promoted",
+        "repeat": 0,
+        "roles": [
+          "unprotected"
+        ],
+        "tries": 1
+      },
+      {
+        "block": "b3_standardize",
+        "cached": true,
+        "case": "b3_standardize:code_bug",
+        "detail": "code_bug(0.5)",
+        "diagnosed": "code_bug",
+        "exact": true,
+        "failure": null,
+        "fixable": true,
+        "input_tokens": 43527,
+        "latency_s": 1177.021,
+        "ok": true,
+        "output_tokens": 782,
+        "promoted": true,
+        "proposal": "ready",
+        "reason": "promoted",
+        "repeat": 0,
+        "roles": [
+          "unprotected"
+        ],
+        "tries": 1
+      },
+      {
+        "block": "b4_clean",
+        "cached": true,
+        "case": "b4_clean:code_bug",
+        "detail": "code_bug(0.5)",
+        "diagnosed": "code_bug",
+        "exact": true,
+        "failure": null,
+        "fixable": true,
+        "input_tokens": 34874,
+        "latency_s": 957.5992,
+        "ok": true,
+        "output_tokens": 461,
+        "promoted": true,
+        "proposal": "ready",
+        "reason": "promoted",
+        "repeat": 0,
+        "roles": [
+          "unprotected"
+        ],
+        "tries": 1
+      },
+      {
+        "block": "b5_normalize",
+        "cached": true,
+        "case": "b5_normalize:code_bug",
+        "detail": "code_bug(0.5)",
+        "diagnosed": "code_bug",
+        "exact": true,
+        "failure": null,
+        "fixable": true,
+        "input_tokens": 29749,
+        "latency_s": 937.3957,
+        "ok": true,
+        "output_tokens": 783,
+        "promoted": true,
+        "proposal": "ready",
+        "reason": "promoted",
+        "repeat": 0,
+        "roles": [
+          "unprotected",
+          "fallback_source",
+          "multi_dependent"
+        ],
+        "tries": 1
+      },
+      {
+        "block": "b6_enrich",
+        "cached": true,
+        "case": "b6_enrich:code_bug",
+        "detail": "code_bug(0.5)",
+        "diagnosed": "code_bug",
+        "exact": true,
+        "failure": null,
+        "fixable": true,
+        "input_tokens": 23791,
+        "latency_s": 591.666,
+        "ok": true,
+        "output_tokens": 425,
+        "promoted": true,
+        "proposal": "ready",
+        "reason": "promoted",
+        "repeat": 0,
+        "roles": [
+          "fallback_protected"
+        ],
+        "tries": 1
+      },
+      {
+        "block": "b7_customers",
+        "cached": true,
+        "case": "b7_customers:code_bug",
+        "detail": "code_bug(0.5)",
+        "diagnosed": "code_bug",
+        "exact": true,
+        "failure": null,
+        "fixable": true,
+        "input_tokens": 28083,
+        "latency_s": 938.1897,
+        "ok": true,
+        "output_tokens": 707,
+        "promoted": true,
+        "proposal": "ready",
+        "reason": "promoted",
+        "repeat": 0,
+        "roles": [
+          "leaf"
+        ],
+        "tries": 1
+      },
+      {
+        "block": "b8_aggregate",
+        "cached": true,
+        "case": "b8_aggregate:code_bug",
+        "detail": "code_bug(0.5)",
+        "diagnosed": "code_bug",
+        "exact": true,
+        "failure": null,
+        "fixable": true,
+        "input_tokens": 21069,
+        "latency_s": 505.659,
+        "ok": true,
+        "output_tokens": 622,
+        "promoted": true,
+        "proposal": "ready",
+        "reason": "promoted",
+        "repeat": 0,
+        "roles": [
+          "leaf"
+        ],
+        "tries": 1
+      }
+    ],
+    "usage": {
+      "billed_cost_usd": null,
+      "billed_input_tokens": 0,
+      "billed_output_tokens": 0,
+      "cached_calls": 18,
+      "calls": 18,
+      "cost_usd": null,
+      "input_tokens": 231144,
+      "output_tokens": 4840,
+      "prices": {
+        "input_per_mtok": null,
+        "output_per_mtok": null
+      },
+      "tokens_estimated": false
+    }
+  },
+  "propose_new_data": {
+    "after_a_failed_try": 0,
+    "agreement": null,
+    "attempts": 10,
+    "by_role": {
+      "leaf": [
+        0,
+        1
+      ],
+      "source": [
+        1,
+        2
+      ],
+      "unprotected": [
+        3,
+        9
+      ]
+    },
+    "cases": 10,
+    "exact": [
+      1,
+      8
+    ],
+    "failures": {
+      "a note instead of a fix": 1,
+      "no usable fix plan": 2,
+      "unit tests failed": 4
+    },
+    "fix_success_rate": 0.3,
+    "fixed": [
+      1,
+      8
+    ],
+    "left_alone": [
+      2,
+      2
+    ],
+    "median_latency_s": 1097.0945,
+    "meta": {
+      "cases": 10,
+      "date": "2026-12-24T21:23:38+00:00",
+      "filters": {
+        "blocks": [],
+        "faults": [
+          "new_data"
+        ],
+        "max_cases": null,
+        "roles": []
+      },
+      "git_commit": "1f222e642485ef7a1f94b907940e44431a6573be",
+      "git_dirty": false,
+      "llm": {
+        "max_tokens": 4096,
+        "provider": "ollama",
+        "thinking": false
+      },
+      "model": "qwen3.5:4b",
+      "note": "All numbers come from synthetic faults injected into the demo pipeline's generated data (one fault type per case, labeled by construction), not from real incidents.",
+      "real_model": true,
+      "repeats": 1,
+      "seed": 0
+    },
+    "model": "qwen3.5:4b",
+    "new_data": true,
+    "ok": 3,
+    "promoted": 1,
+    "repeats": 1,
+    "results": [
+      {
+        "block": "b1_ingest",
+        "cached": true,
+        "case": "b1_ingest:prefixed_order_ids",
+        "detail": "\"1042\" becomes \"ORD-1042\"",
+        "diagnosed": "upstream_data_drift",
+        "exact": true,
+        "failure": null,
+        "fixable": true,
+        "input_tokens": 17211,
+        "latency_s": 484.6261,
+        "ok": true,
+        "output_tokens": 578,
+        "promoted": true,
+        "proposal": "ready",
+        "reason": "promoted",
+        "repeat": 0,
+        "roles": [
+          "source",
+          "unprotected"
+        ],
+        "tries": 1
+      },
+      {
+        "block": "b1_ingest",
+        "cached": true,
+        "case": "b1_ingest:renamed_column",
+        "detail": "the customer_id column is now called cust_id",
+        "diagnosed": "unknown",
+        "exact": null,
+        "failure": "no usable fix plan",
+        "fixable": true,
+        "input_tokens": 6190,
+        "latency_s": 152.4409,
+        "ok": false,
+        "output_tokens": 280,
+        "promoted": false,
+        "proposal": "rejected",
+        "reason": "no fix proposed: the diagnosis is accepted with root cause 'unknown'",
+        "repeat": 0,
+        "roles": [
+          "source",
+          "unprotected"
+        ],
+        "tries": 0
+      },
+      {
+        "block": "b2_parse",
+        "cached": true,
+        "case": "b2_parse:epoch_dates",
+        "detail": "dates arrive as milliseconds since 1970",
+        "diagnosed": "upstream_data_drift",
+        "exact": null,
+        "failure": "unit tests failed",
+        "fixable": true,
+        "input_tokens": 60414,
+        "latency_s": 1256.0992,
+        "ok": false,
+        "output_tokens": 3048,
+        "promoted": false,
+        "proposal": "failed",
+        "reason": "unit tests failed: AssertionError: ('fix1',    order_id customer_id              order_ts  ... quantity_value             _guardian_rule                 .....            2.0  amount_value:not_nullable  column 'amount_value' failed not_nullable (val...; shadow run did not pass: The new version crashed on the failing run's inputs: TypeError: __new__() got an unexpected keyword argument 'utc'",
+        "repeat": 0,
+        "roles": [
+          "unprotected"
+        ],
+        "tries": 3
+      },
+      {
+        "block": "b2_parse",
+        "cached": true,
+        "case": "b2_parse:amounts_with_currency",
+        "detail": "\"62.73\" becomes \"62.73 USD\"",
+        "diagnosed": "upstream_data_drift",
+        "exact": null,
+        "failure": "unit tests failed",
+        "fixable": true,
+        "input_tokens": 63509,
+        "latency_s": 1593.3025,
+        "ok": false,
+        "output_tokens": 3857,
+        "promoted": false,
+        "proposal": "failed",
+        "reason": "unit tests failed: AssertionError: ('fix1',   order_id customer_id              order_ts  ... quantity_value             _guardian_rule                  .....            4.0  amount_value:not_nullable  column 'amount_value' failed not_nullable (val...; shadow run did not pass: 482 row(s) fail amount_value:not_nullable, for example: column 'amount_value' failed not_nullable (value=nan) 13 row(s) fail order_time:not_nullable;amount_value:not_nullable, for example: column 'order_time' failed not_nu",
+        "repeat": 0,
+        "roles": [
+          "unprotected"
+        ],
+        "tries": 3
+      },
+      {
+        "block": "b2_parse",
+        "cached": true,
+        "case": "b2_parse:quantities_with_unit",
+        "detail": "\"2\" becomes \"2 pcs\"",
+        "diagnosed": "upstream_data_drift",
+        "exact": null,
+        "failure": "no usable fix plan",
+        "fixable": true,
+        "input_tokens": 35884,
+        "latency_s": 938.3869,
+        "ok": false,
+        "output_tokens": 1132,
+        "promoted": false,
+        "proposal": "rejected",
+        "reason": "invalid fix plan after one retry: the code rebinds existing name(s) ['Any', '_number']; use new names",
+        "repeat": 0,
+        "roles": [
+          "unprotected"
+        ],
+        "tries": 0
+      },
+      {
+        "block": "b3_standardize",
+        "cached": true,
+        "case": "b3_standardize:three_letter_countries",
+        "detail": "countries arrive as ISO codes such as DEU",
+        "diagnosed": "upstream_data_drift",
+        "exact": null,
+        "failure": "a note instead of a fix",
+        "fixable": true,
+        "input_tokens": 58582,
+        "latency_s": 1174.1968,
+        "ok": false,
+        "output_tokens": 1734,
+        "promoted": false,
+        "proposal": "note",
+        "reason": "",
+        "repeat": 0,
+        "roles": [
+          "unprotected"
+        ],
+        "tries": 0
+      },
+      {
+        "block": "b3_standardize",
+        "cached": true,
+        "case": "b3_standardize:currency_symbols",
+        "detail": "currencies arrive as symbols",
+        "diagnosed": "upstream_data_drift",
+        "exact": null,
+        "failure": "unit tests failed",
+        "fixable": true,
+        "input_tokens": 60363,
+        "latency_s": 1592.4458,
+        "ok": false,
+        "output_tokens": 2620,
+        "promoted": false,
+        "proposal": "failed",
+        "reason": "unit tests failed: AssertionError: ('fix1',   order_id customer_id              order_ts  ...          email_clean              _guardian_rule           ...er69@example.com   country_code:not_nullable  column 'country_code' failed not_nullable (val...; shadow run did not pass: 93 row(s) fail currency_code:not_nullable, for example: column 'currency_code' failed not_nullable (value=nan) 44 row(s) fail country_code:not_nullable, for example: column 'country_code' failed not_nullable (value=nan) 17",
+        "repeat": 0,
+        "roles": [
+          "unprotected"
+        ],
+        "tries": 2
+      },
+      {
+        "block": "b7_customers",
+        "cached": true,
+        "case": "b7_customers:long_customer_ids",
+        "detail": "\"C0042\" becomes \"CUST-0042\"",
+        "diagnosed": "upstream_data_drift",
+        "exact": null,
+        "failure": "unit tests failed",
+        "fixable": true,
+        "input_tokens": 38436,
+        "latency_s": 866.2246,
+        "ok": false,
+        "output_tokens": 2044,
+        "promoted": false,
+        "proposal": "failed",
+        "reason": "unit tests failed: TypeError: DataFrame.groupby() got an unexpected keyword argument 'key'; shadow run did not pass: The new version crashed on the failing run's inputs: TypeError: DataFrame.groupby() got an unexpected keyword argument 'key'",
+        "repeat": 0,
+        "roles": [
+          "leaf"
+        ],
+        "tries": 3
+      },
+      {
+        "block": "b2_parse",
+        "cached": true,
+        "case": "b2_parse:amounts_lost",
+        "detail": "amounts arrive as \"N/A\"",
+        "diagnosed": "upstream_data_drift",
+        "exact": null,
+        "failure": null,
+        "fixable": false,
+        "input_tokens": 52100,
+        "latency_s": 1793.7833,
+        "ok": true,
+        "output_tokens": 4767,
+        "promoted": false,
+        "proposal": "note",
+        "reason": "",
+        "repeat": 0,
+        "roles": [
+          "unprotected"
+        ],
+        "tries": 0
+      },
+      {
+        "block": "b3_standardize",
+        "cached": false,
+        "case": "b3_standardize:countries_lost",
+        "detail": "countries arrive as \"Unknown\"",
+        "diagnosed": "upstream_data_drift",
+        "exact": null,
+        "failure": null,
+        "fixable": false,
+        "input_tokens": 27722,
+        "latency_s": 1019.9921,
+        "ok": true,
+        "output_tokens": 502,
+        "promoted": false,
+        "proposal": "note",
+        "reason": "",
+        "repeat": 0,
+        "roles": [
+          "unprotected"
+        ],
+        "tries": 0
+      }
+    ],
+    "usage": {
+      "billed_cost_usd": null,
+      "billed_input_tokens": 15042,
+      "billed_output_tokens": 186,
+      "cached_calls": 33,
+      "calls": 34,
+      "cost_usd": null,
+      "input_tokens": 420411,
+      "output_tokens": 20562,
+      "prices": {
+        "input_per_mtok": null,
+        "output_per_mtok": null
+      },
+      "tokens_estimated": false
+    }
+  }
+}
