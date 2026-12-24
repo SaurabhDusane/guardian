@@ -249,18 +249,20 @@ class DuckDBQuarantineStore:
             # Join against a registered frame instead of an IN list with one
             # placeholder per id (replays can mark ~100k records at once).
             con.register("_replayed_ids", pd.DataFrame({"id": id_list}, dtype="int64"))
-            changed = con.execute(
+            # Take the UPDATE's own count, not the rows of a RETURNING clause: with a
+            # primary key and more than 122,880 rows, DuckDB 1.5.5 leaves some out.
+            (changed,) = con.execute(
                 "UPDATE quarantine SET status = ?, replayed_at = ?, replay_run_id = ? "
-                "WHERE status = ? AND id IN (SELECT id FROM _replayed_ids) RETURNING id",
+                "WHERE status = ? AND id IN (SELECT id FROM _replayed_ids)",
                 [
                     QuarantineStatus.REPLAYED.value,
                     _to_utc_naive(datetime.now(UTC)),
                     replay_run_id,
                     QuarantineStatus.QUARANTINED.value,
                 ],
-            ).fetchall()
+            ).fetchone()
             con.unregister("_replayed_ids")
-        return len(changed)
+        return int(changed)
 
     @staticmethod
     def _filters(**filters: object) -> tuple[str, list[object]]:
