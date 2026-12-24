@@ -1,0 +1,1143 @@
+{
+  "schema": 1,
+  "meta": {
+    "command": "python bench/run_bench.py",
+    "quick": false,
+    "complete": true,
+    "started": "2026-12-24T02:12:26+00:00",
+    "finished": "2026-12-24T03:41:42+00:00",
+    "scales": [
+      10000,
+      100000,
+      1000000
+    ],
+    "repeats": 5,
+    "warmups": 1,
+    "sample_rate": 0.1,
+    "quarantine_fractions": [
+      0.01,
+      0.1,
+      0.5
+    ],
+    "measurements": [
+      "overhead",
+      "throughput",
+      "recovery",
+      "shadow"
+    ],
+    "git_commit": "fe524196e0f99e14a77864a2eb1059568e89c20e",
+    "git_dirty": false,
+    "machine": {
+      "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+      "logical_cores": 4,
+      "physical_cores": 4,
+      "ram_gib": 15.7,
+      "os": "Linux-6.18.44-fc-v5705-x86_64-with-glibc2.39",
+      "python": "CPython 3.13.18",
+      "uv": "uv 0.11.32 (x86_64-unknown-linux-gnu)",
+      "packages": {
+        "pandas": "3.0.6",
+        "pyarrow": "25.0.1",
+        "duckdb": "1.5.5",
+        "pandera": "0.33.1",
+        "numpy": "2.5.3",
+        "opentelemetry-sdk": "1.45.0"
+      }
+    }
+  },
+  "blocks": {
+    "source": [
+      "b1_ingest"
+    ],
+    "fallback_protected (crashed)": "b6_enrich",
+    "its fallback consumer": "b8_aggregate",
+    "fallback_source": "b5_normalize",
+    "unprotected (crashed)": "b2_parse",
+    "shadow / recovery block": "b6_enrich",
+    "candidate version": "v2"
+  },
+  "series": [
+    {
+      "measurement": "overhead",
+      "scale": 10000,
+      "config": "bare",
+      "label": "(a) bare functions, no Guardian",
+      "unit": "s",
+      "samples": [
+        0.31770377999999866,
+        0.3041547590000029,
+        0.3016335729999966,
+        0.31480204200000017,
+        0.3175419969999993
+      ],
+      "notes": {
+        "rows_out": {
+          "b1_ingest": 10000,
+          "b2_parse": 10000,
+          "b3_standardize": 10000,
+          "b4_clean": 10000,
+          "b5_normalize": 10000,
+          "b6_enrich": 10000,
+          "b7_customers": 119,
+          "b8_aggregate": 305
+        }
+      },
+      "median": 0.31480204200000017,
+      "q1": 0.3041547590000029,
+      "q3": 0.3175419969999993,
+      "iqr": 0.013387237999996415
+    },
+    {
+      "measurement": "overhead",
+      "scale": 10000,
+      "config": "core",
+      "label": "(b) Guardian core only (sample rate 0.1)",
+      "unit": "s",
+      "samples": [
+        0.5223051069999975,
+        0.5191380129999992,
+        0.5170164260000014,
+        0.5277124149999999,
+        0.5269826649999985
+      ],
+      "notes": {
+        "events_emitted": 49
+      },
+      "median": 0.5223051069999975,
+      "q1": 0.5191380129999992,
+      "q3": 0.5269826649999985,
+      "iqr": 0.007844651999999286
+    },
+    {
+      "measurement": "overhead",
+      "scale": 10000,
+      "config": "provenance",
+      "label": "(c) + provenance",
+      "unit": "s",
+      "samples": [
+        0.5860927000000018,
+        0.5828441679999976,
+        0.6071975700000003,
+        0.6134444619999968,
+        0.6105787910000018
+      ],
+      "notes": {
+        "events_emitted": 49
+      },
+      "median": 0.6071975700000003,
+      "q1": 0.5860927000000018,
+      "q3": 0.6105787910000018,
+      "iqr": 0.024486090999999988
+    },
+    {
+      "measurement": "overhead",
+      "scale": 10000,
+      "config": "observability",
+      "label": "(d) + observability exporters",
+      "unit": "s",
+      "samples": [
+        0.5874841969999984,
+        0.5864998750000012,
+        0.5913667929999988,
+        0.5939704799999994,
+        0.5957095420000016
+      ],
+      "notes": {
+        "events_emitted": 49,
+        "spans_exported": 9,
+        "openlineage_events": 18
+      },
+      "median": 0.5913667929999988,
+      "q1": 0.5874841969999984,
+      "q3": 0.5939704799999994,
+      "iqr": 0.006486283000000981
+    },
+    {
+      "measurement": "throughput",
+      "scale": 10000,
+      "config": "clean",
+      "label": "Clean run",
+      "unit": "rows/s",
+      "samples": [
+        11942.986898769093,
+        11673.642066650942,
+        11500.716315790283,
+        11749.796413627513,
+        11813.627029174051
+      ],
+      "notes": {
+        "rows_promoted_per_leaf": {
+          "b7_customers": 119,
+          "b8_aggregate": 308
+        }
+      },
+      "median": 11749.796413627513,
+      "q1": 11673.642066650942,
+      "q3": 11813.627029174051,
+      "iqr": 139.98496252310906
+    },
+    {
+      "measurement": "throughput",
+      "scale": 10000,
+      "config": "protected_crash",
+      "label": "Fallback-protected block crashed",
+      "unit": "rows/s",
+      "samples": [
+        11880.191942368629,
+        12104.025109790347,
+        12035.17180270933,
+        12021.163460227228,
+        11567.325396544065
+      ],
+      "notes": {
+        "rows_promoted_per_leaf": {
+          "b7_customers": 119,
+          "b8_aggregate": 120
+        }
+      },
+      "median": 12021.163460227228,
+      "q1": 11880.191942368629,
+      "q3": 12035.17180270933,
+      "iqr": 154.97986034070163
+    },
+    {
+      "measurement": "throughput",
+      "scale": 10000,
+      "config": "unprotected_crash",
+      "label": "Unprotected block crashed",
+      "unit": "rows/s",
+      "samples": [
+        13000.848320953899,
+        13239.665331393988,
+        13030.182998626364,
+        12503.561905309383,
+        12939.94533069788
+      ],
+      "notes": {
+        "rows_promoted_per_leaf": {
+          "b7_customers": 119,
+          "b8_aggregate": 308
+        }
+      },
+      "median": 13000.848320953899,
+      "q1": 12939.94533069788,
+      "q3": 13030.182998626364,
+      "iqr": 90.23766792848437
+    },
+    {
+      "measurement": "recovery",
+      "scale": 10000,
+      "config": "1%",
+      "label": "1% of rows quarantined",
+      "unit": "s",
+      "samples": [
+        1.1153235999999964,
+        1.0452903900000052,
+        1.0992110970000084,
+        1.0598095070000113,
+        1.2360387049999986
+      ],
+      "notes": {
+        "rows_quarantined": 100,
+        "quarantined_fraction": 0.01,
+        "replayed": 100,
+        "still_failing": 0
+      },
+      "median": 1.0992110970000084,
+      "q1": 1.0598095070000113,
+      "q3": 1.1153235999999964,
+      "iqr": 0.05551409299998511
+    },
+    {
+      "measurement": "recovery",
+      "scale": 10000,
+      "config": "10%",
+      "label": "10% of rows quarantined",
+      "unit": "s",
+      "samples": [
+        1.1083434589999968,
+        1.0753399450000103,
+        1.1065034509999947,
+        1.0677095670000085,
+        1.1299139509999918
+      ],
+      "notes": {
+        "rows_quarantined": 1000,
+        "quarantined_fraction": 0.1,
+        "replayed": 1000,
+        "still_failing": 0
+      },
+      "median": 1.1065034509999947,
+      "q1": 1.0753399450000103,
+      "q3": 1.1083434589999968,
+      "iqr": 0.03300351399998647
+    },
+    {
+      "measurement": "recovery",
+      "scale": 10000,
+      "config": "50%",
+      "label": "50% of rows quarantined",
+      "unit": "s",
+      "samples": [
+        1.146880326999991,
+        1.115198632000002,
+        1.1649104190000088,
+        1.2115988930000015,
+        1.206849788000028
+      ],
+      "notes": {
+        "rows_quarantined": 5000,
+        "quarantined_fraction": 0.5,
+        "replayed": 5000,
+        "still_failing": 0
+      },
+      "median": 1.1649104190000088,
+      "q1": 1.146880326999991,
+      "q3": 1.206849788000028,
+      "iqr": 0.05996946100003697
+    },
+    {
+      "measurement": "recovery",
+      "scale": 10000,
+      "config": "cli_floor",
+      "label": "`guardian status` (CLI start-up floor)",
+      "unit": "s",
+      "samples": [
+        1.2600468699999965,
+        1.257468498999998,
+        1.2037196559999899,
+        1.2091658730000034,
+        1.1978159530000028,
+        1.1852824879999986,
+        1.1958189120000071,
+        1.2537914870000009,
+        1.2065301650000038,
+        1.2133708609999871,
+        1.198949349000003,
+        1.226416118000003,
+        1.265307790999998,
+        1.2192393550000133,
+        1.3101629989999992
+      ],
+      "notes": {
+        "what": "measured before each timed promotion, same spec and root"
+      },
+      "median": 1.2133708609999871,
+      "q1": 1.2013345024999964,
+      "q3": 1.2556299929999994,
+      "iqr": 0.05429549050000304
+    },
+    {
+      "measurement": "shadow",
+      "scale": 10000,
+      "config": "none",
+      "label": "No block in shadow",
+      "unit": "s",
+      "samples": [
+        0.8712361599999952,
+        0.8518946019999873,
+        0.8871980719999897,
+        0.8527646060000222,
+        0.9303633060000038
+      ],
+      "notes": {},
+      "median": 0.8712361599999952,
+      "q1": 0.8527646060000222,
+      "q3": 0.8871980719999897,
+      "iqr": 0.03443346599996744
+    },
+    {
+      "measurement": "shadow",
+      "scale": 10000,
+      "config": "one",
+      "label": "One block in shadow",
+      "unit": "s",
+      "samples": [
+        0.946758530000011,
+        0.9174330280000049,
+        0.9067944550000107,
+        0.9266956409999807,
+        0.9210758149999947
+      ],
+      "notes": {
+        "mode": "PARITY",
+        "candidate_rows": 8775
+      },
+      "median": 0.9210758149999947,
+      "q1": 0.9174330280000049,
+      "q3": 0.9266956409999807,
+      "iqr": 0.009262612999975772
+    },
+    {
+      "measurement": "overhead",
+      "scale": 100000,
+      "config": "bare",
+      "label": "(a) bare functions, no Guardian",
+      "unit": "s",
+      "samples": [
+        2.715712529000001,
+        2.6270109789999765,
+        2.5825254039999948,
+        2.5832784220000065,
+        2.5832546680000235
+      ],
+      "notes": {
+        "rows_out": {
+          "b1_ingest": 100000,
+          "b2_parse": 100000,
+          "b3_standardize": 100000,
+          "b4_clean": 100000,
+          "b5_normalize": 100000,
+          "b6_enrich": 100000,
+          "b7_customers": 119,
+          "b8_aggregate": 360
+        }
+      },
+      "median": 2.5832784220000065,
+      "q1": 2.5832546680000235,
+      "q3": 2.6270109789999765,
+      "iqr": 0.04375631099995303
+    },
+    {
+      "measurement": "overhead",
+      "scale": 100000,
+      "config": "core",
+      "label": "(b) Guardian core only (sample rate 0.1)",
+      "unit": "s",
+      "samples": [
+        3.901081880000021,
+        3.4074347039999964,
+        3.2362504989999934,
+        3.225558652000018,
+        3.507088508999999
+      ],
+      "notes": {
+        "events_emitted": 49
+      },
+      "median": 3.4074347039999964,
+      "q1": 3.2362504989999934,
+      "q3": 3.507088508999999,
+      "iqr": 0.2708380100000056
+    },
+    {
+      "measurement": "overhead",
+      "scale": 100000,
+      "config": "provenance",
+      "label": "(c) + provenance",
+      "unit": "s",
+      "samples": [
+        3.784651449999984,
+        3.347611179000012,
+        3.3362255410000046,
+        3.3267361419999872,
+        3.3661406930000055
+      ],
+      "notes": {
+        "events_emitted": 49
+      },
+      "median": 3.347611179000012,
+      "q1": 3.3362255410000046,
+      "q3": 3.3661406930000055,
+      "iqr": 0.029915152000000944
+    },
+    {
+      "measurement": "overhead",
+      "scale": 100000,
+      "config": "observability",
+      "label": "(d) + observability exporters",
+      "unit": "s",
+      "samples": [
+        3.666925735999996,
+        3.3089428479999867,
+        3.3991638699999953,
+        3.3291350920000014,
+        3.4680644780000023
+      ],
+      "notes": {
+        "events_emitted": 49,
+        "spans_exported": 9,
+        "openlineage_events": 18
+      },
+      "median": 3.3991638699999953,
+      "q1": 3.3291350920000014,
+      "q3": 3.4680644780000023,
+      "iqr": 0.13892938600000093
+    },
+    {
+      "measurement": "throughput",
+      "scale": 100000,
+      "config": "clean",
+      "label": "Clean run",
+      "unit": "rows/s",
+      "samples": [
+        21212.089883150024,
+        24540.18473643475,
+        24649.353596818088,
+        21771.479303329623,
+        24586.12198604787
+      ],
+      "notes": {
+        "rows_promoted_per_leaf": {
+          "b7_customers": 119,
+          "b8_aggregate": 360
+        }
+      },
+      "median": 24540.18473643475,
+      "q1": 21771.479303329623,
+      "q3": 24586.12198604787,
+      "iqr": 2814.6426827182477
+    },
+    {
+      "measurement": "throughput",
+      "scale": 100000,
+      "config": "protected_crash",
+      "label": "Fallback-protected block crashed",
+      "unit": "rows/s",
+      "samples": [
+        25083.794245795125,
+        25136.02933490869,
+        22877.377036942613,
+        23715.508717581844,
+        25087.036903114025
+      ],
+      "notes": {
+        "rows_promoted_per_leaf": {
+          "b7_customers": 119,
+          "b8_aggregate": 120
+        }
+      },
+      "median": 25083.794245795125,
+      "q1": 23715.508717581844,
+      "q3": 25087.036903114025,
+      "iqr": 1371.528185532181
+    },
+    {
+      "measurement": "throughput",
+      "scale": 100000,
+      "config": "unprotected_crash",
+      "label": "Unprotected block crashed",
+      "unit": "rows/s",
+      "samples": [
+        24995.522976893,
+        25297.594507823036,
+        26749.656813539103,
+        25996.030675434762,
+        27011.08132717707
+      ],
+      "notes": {
+        "rows_promoted_per_leaf": {
+          "b7_customers": 119,
+          "b8_aggregate": 360
+        }
+      },
+      "median": 25996.030675434762,
+      "q1": 25297.594507823036,
+      "q3": 26749.656813539103,
+      "iqr": 1452.0623057160665
+    },
+    {
+      "measurement": "recovery",
+      "scale": 100000,
+      "config": "1%",
+      "label": "1% of rows quarantined",
+      "unit": "s",
+      "samples": [
+        1.1892553829999883,
+        1.203467810999996,
+        1.23215350199996,
+        1.1700547809999762,
+        1.2297120690000156
+      ],
+      "notes": {
+        "rows_quarantined": 1000,
+        "quarantined_fraction": 0.01,
+        "replayed": 1000,
+        "still_failing": 0
+      },
+      "median": 1.203467810999996,
+      "q1": 1.1892553829999883,
+      "q3": 1.2297120690000156,
+      "iqr": 0.040456686000027275
+    },
+    {
+      "measurement": "recovery",
+      "scale": 100000,
+      "config": "10%",
+      "label": "10% of rows quarantined",
+      "unit": "s",
+      "samples": [
+        1.3963100009999607,
+        1.3130483320000508,
+        1.3604143059999387,
+        1.3055170029999772,
+        1.2856483560000243
+      ],
+      "notes": {
+        "rows_quarantined": 10000,
+        "quarantined_fraction": 0.1,
+        "replayed": 10000,
+        "still_failing": 0
+      },
+      "median": 1.3130483320000508,
+      "q1": 1.3055170029999772,
+      "q3": 1.3604143059999387,
+      "iqr": 0.05489730299996154
+    },
+    {
+      "measurement": "recovery",
+      "scale": 100000,
+      "config": "50%",
+      "label": "50% of rows quarantined",
+      "unit": "s",
+      "samples": [
+        2.076833819000001,
+        2.128721255000073,
+        2.110530635000032,
+        2.191676801000085,
+        2.0799886159999232
+      ],
+      "notes": {
+        "rows_quarantined": 50000,
+        "quarantined_fraction": 0.5,
+        "replayed": 50000,
+        "still_failing": 0
+      },
+      "median": 2.110530635000032,
+      "q1": 2.0799886159999232,
+      "q3": 2.128721255000073,
+      "iqr": 0.0487326390001499
+    },
+    {
+      "measurement": "recovery",
+      "scale": 100000,
+      "config": "cli_floor",
+      "label": "`guardian status` (CLI start-up floor)",
+      "unit": "s",
+      "samples": [
+        1.2667244509999591,
+        1.2573364019999644,
+        1.2852914610000425,
+        1.2152684410000347,
+        1.266179323000074,
+        1.3124689459999672,
+        1.277024476000065,
+        1.343214648000071,
+        1.2462539009999318,
+        1.2235547689999748,
+        1.215429083999993,
+        1.2753684069999736,
+        1.2324775700000146,
+        1.2194556199999624,
+        1.2608722940000234
+      ],
+      "notes": {
+        "what": "measured before each timed promotion, same spec and root"
+      },
+      "median": 1.2608722940000234,
+      "q1": 1.2280161694999947,
+      "q3": 1.2761964415000193,
+      "iqr": 0.048180272000024615
+    },
+    {
+      "measurement": "shadow",
+      "scale": 100000,
+      "config": "none",
+      "label": "No block in shadow",
+      "unit": "s",
+      "samples": [
+        4.466491737999945,
+        4.0305247139999665,
+        4.2641342439999335,
+        4.356307421999986,
+        4.165876301000026
+      ],
+      "notes": {},
+      "median": 4.2641342439999335,
+      "q1": 4.165876301000026,
+      "q3": 4.356307421999986,
+      "iqr": 0.1904311209999605
+    },
+    {
+      "measurement": "shadow",
+      "scale": 100000,
+      "config": "one",
+      "label": "One block in shadow",
+      "unit": "s",
+      "samples": [
+        4.780060941999977,
+        4.450078681000036,
+        4.4225280200000725,
+        4.980978246999939,
+        5.825908838999908
+      ],
+      "notes": {
+        "mode": "PARITY",
+        "candidate_rows": 87517
+      },
+      "median": 4.780060941999977,
+      "q1": 4.450078681000036,
+      "q3": 4.980978246999939,
+      "iqr": 0.5308995659999027
+    },
+    {
+      "measurement": "overhead",
+      "scale": 1000000,
+      "config": "bare",
+      "label": "(a) bare functions, no Guardian",
+      "unit": "s",
+      "samples": [
+        26.076623315999996,
+        26.601679676999993,
+        28.334699262999948,
+        26.359973882000077,
+        28.57707837399994
+      ],
+      "notes": {
+        "rows_out": {
+          "b1_ingest": 1000000,
+          "b2_parse": 1000000,
+          "b3_standardize": 1000000,
+          "b4_clean": 1000000,
+          "b5_normalize": 1000000,
+          "b6_enrich": 1000000,
+          "b7_customers": 119,
+          "b8_aggregate": 360
+        }
+      },
+      "median": 26.601679676999993,
+      "q1": 26.359973882000077,
+      "q3": 28.334699262999948,
+      "iqr": 1.974725380999871
+    },
+    {
+      "measurement": "overhead",
+      "scale": 1000000,
+      "config": "core",
+      "label": "(b) Guardian core only (sample rate 0.1)",
+      "unit": "s",
+      "samples": [
+        29.905155089999994,
+        29.501819915000056,
+        34.7332581820001,
+        32.90879179599983,
+        32.87369104100003
+      ],
+      "notes": {
+        "events_emitted": 49
+      },
+      "median": 32.87369104100003,
+      "q1": 29.905155089999994,
+      "q3": 32.90879179599983,
+      "iqr": 3.0036367059998383
+    },
+    {
+      "measurement": "overhead",
+      "scale": 1000000,
+      "config": "provenance",
+      "label": "(c) + provenance",
+      "unit": "s",
+      "samples": [
+        30.190882129999977,
+        30.255996966999987,
+        30.59894145899989,
+        36.823448309000014,
+        34.33565696900018
+      ],
+      "notes": {
+        "events_emitted": 49
+      },
+      "median": 30.59894145899989,
+      "q1": 30.255996966999987,
+      "q3": 34.33565696900018,
+      "iqr": 4.079660002000196
+    },
+    {
+      "measurement": "overhead",
+      "scale": 1000000,
+      "config": "observability",
+      "label": "(d) + observability exporters",
+      "unit": "s",
+      "samples": [
+        29.886864097999933,
+        30.578327217999913,
+        33.61152856900003,
+        32.383308854999996,
+        33.288495198999954
+      ],
+      "notes": {
+        "events_emitted": 49,
+        "spans_exported": 9,
+        "openlineage_events": 18
+      },
+      "median": 32.383308854999996,
+      "q1": 30.578327217999913,
+      "q3": 33.288495198999954,
+      "iqr": 2.7101679810000405
+    },
+    {
+      "measurement": "throughput",
+      "scale": 1000000,
+      "config": "clean",
+      "label": "Clean run",
+      "unit": "rows/s",
+      "samples": [
+        26055.568048426016,
+        26893.642692057572,
+        26849.306209663875,
+        28477.011896151904,
+        27949.098801871292
+      ],
+      "notes": {
+        "rows_promoted_per_leaf": {
+          "b7_customers": 119,
+          "b8_aggregate": 360
+        }
+      },
+      "median": 26893.642692057572,
+      "q1": 26849.306209663875,
+      "q3": 27949.098801871292,
+      "iqr": 1099.7925922074173
+    },
+    {
+      "measurement": "throughput",
+      "scale": 1000000,
+      "config": "protected_crash",
+      "label": "Fallback-protected block crashed",
+      "unit": "rows/s",
+      "samples": [
+        27426.73358891922,
+        23168.419435570246,
+        28884.957584604235,
+        28235.11924087812,
+        28909.509482893154
+      ],
+      "notes": {
+        "rows_promoted_per_leaf": {
+          "b7_customers": 119,
+          "b8_aggregate": 120
+        }
+      },
+      "median": 28235.11924087812,
+      "q1": 27426.73358891922,
+      "q3": 28884.957584604235,
+      "iqr": 1458.2239956850135
+    },
+    {
+      "measurement": "throughput",
+      "scale": 1000000,
+      "config": "unprotected_crash",
+      "label": "Unprotected block crashed",
+      "unit": "rows/s",
+      "samples": [
+        27617.322990767792,
+        26096.642484393033,
+        30725.55540285984,
+        29148.604238887932,
+        29911.444602450953
+      ],
+      "notes": {
+        "rows_promoted_per_leaf": {
+          "b7_customers": 119,
+          "b8_aggregate": 360
+        }
+      },
+      "median": 29148.604238887932,
+      "q1": 27617.322990767792,
+      "q3": 29911.444602450953,
+      "iqr": 2294.12161168316
+    },
+    {
+      "measurement": "recovery",
+      "scale": 1000000,
+      "config": "1%",
+      "label": "1% of rows quarantined",
+      "unit": "s",
+      "samples": [
+        1.8349116549998143,
+        1.7763405989999228,
+        1.7930503389998194,
+        1.7961723749995144,
+        2.466807716000403
+      ],
+      "notes": {
+        "rows_quarantined": 10000,
+        "quarantined_fraction": 0.01,
+        "replayed": 10000,
+        "still_failing": 0
+      },
+      "median": 1.7961723749995144,
+      "q1": 1.7930503389998194,
+      "q3": 1.8349116549998143,
+      "iqr": 0.041861315999994986
+    },
+    {
+      "measurement": "recovery",
+      "scale": 1000000,
+      "config": "10%",
+      "label": "10% of rows quarantined",
+      "unit": "s",
+      "samples": [
+        3.3585949119997167,
+        3.4289782160003597,
+        3.5950095530001818,
+        4.98500896799942,
+        4.692789881000863
+      ],
+      "notes": {
+        "rows_quarantined": 100000,
+        "quarantined_fraction": 0.1,
+        "replayed": 100000,
+        "still_failing": 0
+      },
+      "median": 3.5950095530001818,
+      "q1": 3.4289782160003597,
+      "q3": 4.692789881000863,
+      "iqr": 1.2638116650005031
+    },
+    {
+      "measurement": "recovery",
+      "scale": 1000000,
+      "config": "50%",
+      "label": "50% of rows quarantined",
+      "unit": "s",
+      "samples": [
+        10.701327093000145,
+        10.487201481999818,
+        10.933326680999926,
+        12.031043164999573,
+        12.421047222999732
+      ],
+      "notes": {
+        "rows_quarantined": 500000,
+        "quarantined_fraction": 0.5,
+        "replayed": 500000,
+        "still_failing": 0
+      },
+      "median": 10.933326680999926,
+      "q1": 10.701327093000145,
+      "q3": 12.031043164999573,
+      "iqr": 1.329716071999428
+    },
+    {
+      "measurement": "recovery",
+      "scale": 1000000,
+      "config": "cli_floor",
+      "label": "`guardian status` (CLI start-up floor)",
+      "unit": "s",
+      "samples": [
+        1.252377518999765,
+        1.2778516270000182,
+        1.2405645010003354,
+        1.1801749960000052,
+        1.179295226999784,
+        1.1940221449999626,
+        1.2593031420001353,
+        1.2259337899999991,
+        1.2671220610000091,
+        1.2505205099996601,
+        1.4647815999996965,
+        1.439516005999394,
+        1.3507759699996313,
+        1.3135280400001648,
+        1.629881180000666
+      ],
+      "notes": {
+        "what": "measured before each timed promotion, same spec and root"
+      },
+      "median": 1.2593031420001353,
+      "q1": 1.2332491455001673,
+      "q3": 1.332152004999898,
+      "iqr": 0.09890285949973077
+    },
+    {
+      "measurement": "shadow",
+      "scale": 1000000,
+      "config": "none",
+      "label": "No block in shadow",
+      "unit": "s",
+      "samples": [
+        48.18826203000026,
+        46.073437064000245,
+        41.44550248499945,
+        41.80214709699976,
+        48.15769583200017
+      ],
+      "notes": {},
+      "median": 46.073437064000245,
+      "q1": 41.80214709699976,
+      "q3": 48.15769583200017,
+      "iqr": 6.355548735000411
+    },
+    {
+      "measurement": "shadow",
+      "scale": 1000000,
+      "config": "one",
+      "label": "One block in shadow",
+      "unit": "s",
+      "samples": [
+        48.9892012220007,
+        50.25080633400012,
+        49.93703606600047,
+        47.78008382799999,
+        44.47684541200033
+      ],
+      "notes": {
+        "mode": "PARITY",
+        "candidate_rows": 876583
+      },
+      "median": 48.9892012220007,
+      "q1": 47.78008382799999,
+      "q3": 49.93703606600047,
+      "iqr": 2.1569522380004855
+    }
+  ],
+  "derived": [
+    {
+      "measurement": "overhead",
+      "scale": 10000,
+      "config": "core",
+      "metric": "added_pct",
+      "value": 65.91541264525765
+    },
+    {
+      "measurement": "overhead",
+      "scale": 10000,
+      "config": "provenance",
+      "metric": "added_pct",
+      "value": 92.88234794868325
+    },
+    {
+      "measurement": "overhead",
+      "scale": 10000,
+      "config": "observability",
+      "metric": "added_pct",
+      "value": 87.853544164748
+    },
+    {
+      "measurement": "throughput",
+      "scale": 10000,
+      "config": "protected_crash",
+      "metric": "pct_of_clean",
+      "value": 102.30954679593411
+    },
+    {
+      "measurement": "throughput",
+      "scale": 10000,
+      "config": "unprotected_crash",
+      "metric": "pct_of_clean",
+      "value": 110.64743475789423
+    },
+    {
+      "measurement": "shadow",
+      "scale": 10000,
+      "config": "one",
+      "metric": "added_s",
+      "value": 0.04983965499999954
+    },
+    {
+      "measurement": "shadow",
+      "scale": 10000,
+      "config": "one",
+      "metric": "added_pct",
+      "value": 5.720567773495522
+    },
+    {
+      "measurement": "overhead",
+      "scale": 100000,
+      "config": "core",
+      "metric": "added_pct",
+      "value": 31.903501960192028
+    },
+    {
+      "measurement": "overhead",
+      "scale": 100000,
+      "config": "provenance",
+      "metric": "added_pct",
+      "value": 29.587703380739327
+    },
+    {
+      "measurement": "overhead",
+      "scale": 100000,
+      "config": "observability",
+      "metric": "added_pct",
+      "value": 31.583333838569374
+    },
+    {
+      "measurement": "throughput",
+      "scale": 100000,
+      "config": "protected_crash",
+      "metric": "pct_of_clean",
+      "value": 102.21518099883447
+    },
+    {
+      "measurement": "throughput",
+      "scale": 100000,
+      "config": "unprotected_crash",
+      "metric": "pct_of_clean",
+      "value": 105.93249787903399
+    },
+    {
+      "measurement": "shadow",
+      "scale": 100000,
+      "config": "one",
+      "metric": "added_s",
+      "value": 0.5159266980000439
+    },
+    {
+      "measurement": "shadow",
+      "scale": 100000,
+      "config": "one",
+      "metric": "added_pct",
+      "value": 12.099213309853107
+    },
+    {
+      "measurement": "overhead",
+      "scale": 1000000,
+      "config": "core",
+      "metric": "added_pct",
+      "value": 23.577501271180502
+    },
+    {
+      "measurement": "overhead",
+      "scale": 1000000,
+      "config": "provenance",
+      "metric": "added_pct",
+      "value": 15.02635108209336
+    },
+    {
+      "measurement": "overhead",
+      "scale": 1000000,
+      "config": "observability",
+      "metric": "added_pct",
+      "value": 21.734075623047367
+    },
+    {
+      "measurement": "throughput",
+      "scale": 1000000,
+      "config": "protected_crash",
+      "metric": "pct_of_clean",
+      "value": 104.98808050728184
+    },
+    {
+      "measurement": "throughput",
+      "scale": 1000000,
+      "config": "unprotected_crash",
+      "metric": "pct_of_clean",
+      "value": 108.3847382545032
+    },
+    {
+      "measurement": "shadow",
+      "scale": 1000000,
+      "config": "one",
+      "metric": "added_s",
+      "value": 2.9157641580004565
+    },
+    {
+      "measurement": "shadow",
+      "scale": 1000000,
+      "config": "one",
+      "metric": "added_pct",
+      "value": 6.328514527688034
+    }
+  ]
+}
