@@ -21,6 +21,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from guardian.agent.eval import llm_settings
+
 BENCH = Path(__file__).resolve().parent
 REPO = BENCH.parent
 START = "<!-- bench-results:start -->"
@@ -458,7 +460,11 @@ def _usage_cell(section: dict[str, Any]) -> str:
     if usage["tokens_estimated"]:
         tokens += " (estimated)"
     cost = usage.get("cost_usd")
-    return tokens + (f", ${cost:,.2f}" if cost is not None else ", cost unknown (no prices)")
+    if cost is not None:
+        return f"{tokens}, ${cost:,.2f}"
+    if (section["meta"].get("llm") or {}).get("provider") == "ollama":
+        return f"{tokens}, no API cost"
+    return f"{tokens}, cost unknown (no prices)"
 
 
 def agent_table(report: dict[str, Any]) -> str:
@@ -469,7 +475,7 @@ def agent_table(report: dict[str, Any]) -> str:
     if diag:
         m = diag["meta"]
         notes.append(
-            f"Diagnosis: model `{diag['model']}`, {m['date'][:10]}, commit "
+            f"Diagnosis: model `{diag['model']}`{llm_settings(m)}, {m['date'][:10]}, commit "
             f"`{(m.get('git_commit') or 'unknown')[:10]}`, {diag['cases']} cases x "
             f"{diag['repeats']} repeat(s)."
         )
@@ -495,7 +501,7 @@ def agent_table(report: dict[str, Any]) -> str:
     if fix:
         m = fix["meta"]
         notes.append(
-            f"Fixes: model `{fix['model']}`, {m['date'][:10]}, commit "
+            f"Fixes: model `{fix['model']}`{llm_settings(m)}, {m['date'][:10]}, commit "
             f"`{(m.get('git_commit') or 'unknown')[:10]}`, {fix['cases']} code_bug cases x "
             f"{fix['repeats']} repeat(s), dry run."
         )

@@ -928,14 +928,26 @@ The provider, model and key come from the environment, never from code:
 
 | variable | meaning |
 |---|---|
-| `GUARDIAN_LLM_PROVIDER` | `anthropic`, or `fake` to replay recorded answers |
+| `GUARDIAN_LLM_PROVIDER` | `anthropic`, `ollama` for a model on your own machine, or `fake` to replay recorded answers |
 | `GUARDIAN_LLM_MODEL` | model name passed to the provider |
-| `GUARDIAN_LLM_API_KEY_ENV` | name of the variable holding the key (default `ANTHROPIC_API_KEY`) |
+| `GUARDIAN_LLM_API_KEY_ENV` | name of the variable holding the key (default `ANTHROPIC_API_KEY`); not used by `ollama` |
+| `GUARDIAN_LLM_BASE_URL` | where Ollama listens (default `http://127.0.0.1:11434`) |
 | `GUARDIAN_LLM_FAKE_RESPONSES` | recordings file for the `fake` provider |
 | `GUARDIAN_LLM_MAX_TOKENS`, `GUARDIAN_LLM_THINKING` | optional (defaults `16000`, adaptive thinking `on`) |
 
 The Anthropic client uses the official SDK, an optional extra: `uv sync --extra agent`.
 The `--provider`, `--model` and `--fake-responses` flags override the variables.
+
+**Without an API key.** With `ollama`, the evidence stays on the machine Ollama runs on, and
+no key or extra is needed. Small models think for a long time, so on a machine without a
+graphics card switch that off:
+
+```bash
+ollama pull qwen3.5:4b
+export GUARDIAN_LLM_PROVIDER=ollama GUARDIAN_LLM_MODEL=qwen3.5:4b
+export GUARDIAN_LLM_THINKING=off GUARDIAN_LLM_MAX_TOKENS=4096
+guardian diagnose b6_enrich
+```
 
 **Automatic diagnosis.** Add `auto_diagnose: true` to a block to diagnose it after every
 ROLLBACK. This works in both runners: the hook lives in core and is called from
@@ -1050,7 +1062,7 @@ variables.
 
 | option | what it does |
 |---|---|
-| `--real` | use the real model (the only way to make paid calls) |
+| `--real` | use the real model (the only way to make paid calls; `ollama` needs it too) |
 | `--dry-run` | print the number of cases, the estimated input and output tokens (expected, and an upper bound with every call retried at `max_tokens`) and the estimated cost, then exit without calling anything. Prices come from `GUARDIAN_LLM_PRICE_*_PER_MTOK` or `--price-input` / `--price-output`; they are never hardcoded. Input tokens are estimated from the exact prompts at 3.5 characters per token; output from `--expected-output-tokens` (default 2000 per call, thinking included) |
 | `--max-cases N`, `--roles R`, `--faults F`, `--block B` | narrow the cases. `--max-cases` keeps a sample drawn with `--seed` (default 0), and the seed also drives fault injection, so the same arguments always give the same cases |
 | `--repeats K` | run every case K times and report agreement across repeats |

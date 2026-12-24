@@ -16,9 +16,9 @@ The agent is advisory. It writes the bundle and the diagnosis under
 merges, or promotes.
 
 The LLM sits behind the ``LLMClient`` protocol. ``AnthropicClient`` calls the Claude
-API; ``FakeClient`` replays recorded responses (used by every test: no network in
-pytest). Provider, model and API key come from the environment (``LLMConfig``), never
-from code.
+API; ``OllamaClient`` calls a model on your own machine; ``FakeClient`` replays recorded
+responses (used by every test: nothing leaves the machine in pytest). Provider, model and
+API key come from the environment (``LLMConfig``), never from code.
 """
 
 from __future__ import annotations
@@ -27,6 +27,8 @@ import dataclasses
 import json
 import os
 import re
+import urllib.error
+import urllib.request
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -65,10 +67,12 @@ ENV_API_KEY_VAR = "GUARDIAN_LLM_API_KEY_ENV"  # names the variable holding the k
 ENV_FAKE_RESPONSES = "GUARDIAN_LLM_FAKE_RESPONSES"
 ENV_MAX_TOKENS = "GUARDIAN_LLM_MAX_TOKENS"
 ENV_THINKING = "GUARDIAN_LLM_THINKING"
+ENV_BASE_URL = "GUARDIAN_LLM_BASE_URL"  # where Ollama listens
 DEFAULT_API_KEY_VAR = "ANTHROPIC_API_KEY"
 DEFAULT_MAX_TOKENS = 16000
-PROVIDERS = ("anthropic", "fake")
-REAL_PROVIDERS = ("anthropic",)  # providers that call a paid API
+DEFAULT_BASE_URL = "http://127.0.0.1:11434"
+PROVIDERS = ("anthropic", "ollama", "fake")
+REAL_PROVIDERS = ("anthropic", "ollama")  # providers that call a real model
 
 RESPONSE_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -248,6 +252,90 @@ def _describe_api_error(exc: Exception) -> str:
     return f"{type(exc).__name__}: {exc}"
 
 
+class OllamaClient:
+    """A model served by Ollama, over its own API: no key, and nothing leaves the machine
+    Ollama runs on.
+
+    Not its Anthropic-compatible API: that one ignores the JSON schema.
+    """
+
+    # Seconds without a byte. Reading a long prompt on a CPU takes minutes, in silence.
+    TIMEOUT = 3600
+
+    def __init__(
+        self,
+        model: str,
+        *,
+        base_url: str = DEFAULT_BASE_URL,
+        max_tokens: int = DEFAULT_MAX_TOKENS,
+        thinking: bool = True,
+    ) -> None:
+        if not model:
+            raise LLMConfigError(f"no model configured: set {ENV_MODEL}")
+        self.model = model
+        self.base_url = base_url.rstrip("/")
+        self.max_tokens = max_tokens
+        self.thinking = thinking
+        # Straight to the server: the evidence never goes through a proxy.
+        self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        self.last_usage: Usage | None = None
+
+    def complete(self, request: LLMRequest) -> str:
+        body = {
+            "model": self.model,
+            "messages": [
+                {"role": "system", "content": request.system},
+                {"role": "user", "content": request.prompt},
+            ],
+            "format": dict(request.schema),
+            "think": self.thinking,
+            "options": {
+                "num_predict": self.max_tokens,
+                "num_ctx": self._context(request),
+            },
+            "stream": True,
+        }
+        self.last_usage = None
+        parts: list[str] = []
+        done: dict[str, Any] = {}
+        http = urllib.request.Request(
+            f"{self.base_url}/api/chat",
+            data=json.dumps(body).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+        )
+        try:
+            with self._opener.open(http, timeout=self.TIMEOUT) as response:
+                for line in response:
+                    if not line.strip():
+                        continue
+                    chunk = json.loads(line)
+                    if chunk.get("error"):
+                        raise LLMError(f"Ollama: {chunk['error']}")
+                    parts.append(chunk.get("message", {}).get("content") or "")
+                    if chunk.get("done"):
+                        done = chunk
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", "replace").strip()
+            raise LLMError(f"Ollama error {exc.code}: {detail or exc.reason}") from exc
+        except (OSError, ValueError) as exc:  # not reachable, cut off, or not Ollama
+            raise LLMError(
+                f"could not get an answer from Ollama at {self.base_url}: {exc}"
+            ) from exc
+        if not done:
+            raise LLMError(f"Ollama at {self.base_url} stopped before the answer was complete")
+        self.last_usage = Usage(
+            int(done.get("prompt_eval_count") or 0), int(done.get("eval_count") or 0)
+        )
+        return "".join(parts)
+
+    def _context(self, request: LLMRequest) -> int:
+        """Room for the prompt and the answer. Ollama's default is smaller than many
+        bundles, and it drops the start of a prompt that doesn't fit without saying so.
+        A power of two, because Ollama loads the model again whenever this changes."""
+        needed = (len(request.system) + len(request.prompt)) // 2 + self.max_tokens
+        return max(16384, 1 << (needed - 1).bit_length())
+
+
 class FakeClient:
     """Replays recorded responses, looked up by request key; no network.
 
@@ -328,6 +416,7 @@ class LLMConfig:
     fake_responses: str | None = None
     max_tokens: int = DEFAULT_MAX_TOKENS
     thinking: bool = True
+    base_url: str = DEFAULT_BASE_URL
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None, **overrides: Any) -> LLMConfig:
@@ -337,6 +426,7 @@ class LLMConfig:
             "model": env.get(ENV_MODEL) or None,
             "api_key_env": env.get(ENV_API_KEY_VAR) or DEFAULT_API_KEY_VAR,
             "fake_responses": env.get(ENV_FAKE_RESPONSES) or None,
+            "base_url": env.get(ENV_BASE_URL) or DEFAULT_BASE_URL,
         }
         if env.get(ENV_MAX_TOKENS):
             values["max_tokens"] = int(env[ENV_MAX_TOKENS])
@@ -363,6 +453,13 @@ def make_client(config: LLMConfig | None = None, env: Mapping[str, str] | None =
         return AnthropicClient(
             config.model, api_key=api_key, max_tokens=config.max_tokens, thinking=config.thinking
         )
+    if config.provider == "ollama":
+        return OllamaClient(
+            config.model or "",
+            base_url=config.base_url,
+            max_tokens=config.max_tokens,
+            thinking=config.thinking,
+        )
     if config.provider == "fake":
         if not config.fake_responses:
             raise LLMConfigError(
@@ -377,7 +474,7 @@ def make_client(config: LLMConfig | None = None, env: Mapping[str, str] | None =
 def make_real_client(
     config: LLMConfig | None = None, env: Mapping[str, str] | None = None
 ) -> LLMClient:
-    """The client for a real (paid) model, for an explicit opt-in such as ``--real``.
+    """The client for a real model, for an explicit opt-in such as ``--real``.
 
     The provider defaults to anthropic. Raises LLMConfigError naming every environment
     variable that still has to be set.
@@ -393,7 +490,7 @@ def make_real_client(
     missing = []
     if not config.model:
         missing.append(f"{ENV_MODEL} (the model name)")
-    if not env.get(config.api_key_env):
+    if provider == "anthropic" and not env.get(config.api_key_env):
         where = (
             f"; to read it from another variable, name that variable in {ENV_API_KEY_VAR}"
             if config.api_key_env == DEFAULT_API_KEY_VAR

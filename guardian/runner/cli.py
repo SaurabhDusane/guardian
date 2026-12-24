@@ -611,7 +611,9 @@ def drift_cmd(
 
 
 ProviderOption = typer.Option(
-    None, "--provider", help="LLM provider: anthropic or fake (default: $GUARDIAN_LLM_PROVIDER)."
+    None,
+    "--provider",
+    help="LLM provider: anthropic, ollama or fake (default: $GUARDIAN_LLM_PROVIDER).",
 )
 ModelOption = typer.Option(None, "--model", help="Model name (default: $GUARDIAN_LLM_MODEL).")
 FakeResponsesOption = typer.Option(
@@ -786,8 +788,9 @@ app.add_typer(eval_app, name="eval")
 RealOption = typer.Option(
     False,
     "--real",
-    help="Call the real model (costs money). Needs GUARDIAN_LLM_MODEL and the API key "
-    "variable (ANTHROPIC_API_KEY, or the one named by GUARDIAN_LLM_API_KEY_ENV).",
+    help="Call the real model (a paid API unless the provider is ollama). Needs "
+    "GUARDIAN_LLM_MODEL and, for a paid API, the API key variable (ANTHROPIC_API_KEY, or the "
+    "one named by GUARDIAN_LLM_API_KEY_ENV).",
 )
 DryRunOption = typer.Option(
     False, "--dry-run", help="Print the cases, estimated tokens and cost, then exit."
@@ -843,8 +846,8 @@ def _eval_client(real: bool, config: LLMConfig) -> LLMClient:
         return make_real_client(config)
     if config.provider in REAL_PROVIDERS:
         raise LLMConfigError(
-            f"{ENV_PROVIDER}={config.provider} calls a real, paid model: pass --real to "
-            "confirm (and --dry-run first to see the estimated cost)"
+            f"{ENV_PROVIDER}={config.provider} calls a real model: pass --real to "
+            "confirm (and --dry-run first to see the calls, tokens and estimated cost)"
         )
     if config.provider is None:
         raise LLMConfigError(
@@ -884,7 +887,7 @@ def _run_eval_command(
     import tempfile
 
     from guardian.agent import eval as agent_eval
-    from guardian.agent.diagnose import FakeClient, RecordingClient
+    from guardian.agent.diagnose import REAL_PROVIDERS, FakeClient, RecordingClient
     from guardian.agent.metering import MeteredClient, Prices, ResponseCache, default_cache_dir
 
     spec_path = find_spec(spec)
@@ -968,6 +971,13 @@ def _run_eval_command(
             seed=seed,
             filters=filters,
             repo=spec_path.parent,
+            llm={
+                "provider": config.provider or REAL_PROVIDERS[0],
+                "thinking": config.thinking,
+                "max_tokens": config.max_tokens,
+            }
+            if real
+            else None,
         )
         console.print(
             f"{'Diagnosing' if command == 'diagnose' else 'Proposing fixes for'} "

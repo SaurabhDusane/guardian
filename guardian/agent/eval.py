@@ -354,11 +354,13 @@ def run_meta(
     seed: int,
     filters: Mapping[str, Any],
     repo: Path | str | None = None,
+    llm: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     commit, dirty = git_commit(repo)
     return {
         "model": model,
         "real_model": real,
+        **({"llm": dict(llm)} if llm else {}),
         "date": datetime.now(UTC).isoformat(timespec="seconds"),
         "git_commit": commit,
         "git_dirty": dirty,
@@ -1107,13 +1109,22 @@ def _pct(n: int, d: int) -> str:
     return f"{100 * n / d:.1f}%" if d else "n/a"
 
 
+def llm_settings(meta: Mapping[str, Any]) -> str:
+    """How the model was called, e.g. " (Ollama, thinking off)"; empty if not recorded."""
+    llm = meta.get("llm")
+    if not llm:
+        return ""
+    name = {"anthropic": "Anthropic API", "ollama": "Ollama"}.get(llm["provider"], llm["provider"])
+    return f" ({name}, thinking {'on' if llm['thinking'] else 'off'})"
+
+
 def _meta_lines(data: Mapping[str, Any]) -> list[str]:
     meta = data.get("meta") or {}
     model = f"Model: `{data['model']}`" + (
         " (real model)" if meta.get("real_model") else " (recorded / fake answers)"
         if "real_model" in meta else ""
     )  # fmt: skip
-    lines = [model + "."]
+    lines = [model + llm_settings(meta) + "."]
     if meta:
         commit = (meta.get("git_commit") or "unknown")[:12]
         if meta.get("git_dirty"):

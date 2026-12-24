@@ -17,6 +17,7 @@ from guardian.agent.diagnose import (
     LLMConfig,
     LLMConfigError,
     LLMRequest,
+    OllamaClient,
     Usage,
     build_prompt,
     make_real_client,
@@ -94,6 +95,15 @@ def test_real_mode_builds_the_real_client_without_calling_it() -> None:
     assert isinstance(client, AnthropicClient) and client.model == "some-model"
 
 
+def test_real_mode_needs_no_key_for_ollama() -> None:
+    env = {"GUARDIAN_LLM_PROVIDER": "ollama", "GUARDIAN_LLM_MODEL": "local-model"}
+    client = make_real_client(LLMConfig.from_env(env), env=env)
+    assert isinstance(client, OllamaClient) and client.model == "local-model"
+    with pytest.raises(LLMConfigError) as err:
+        make_real_client(LLMConfig(provider="ollama"), env={})
+    assert "GUARDIAN_LLM_MODEL" in str(err.value) and "API_KEY" not in str(err.value)
+
+
 def test_cli_calls_a_real_model_only_with_real(tmp_path) -> None:
     out = tmp_path / "agent_eval.md"
     runner = CliRunner()
@@ -101,10 +111,11 @@ def test_cli_calls_a_real_model_only_with_real(tmp_path) -> None:
     assert missing.exit_code == 1
     assert "GUARDIAN_LLM_MODEL" in missing.output and "ANTHROPIC_API_KEY" in missing.output
 
-    configured = {**NO_LLM_ENV, "GUARDIAN_LLM_PROVIDER": "anthropic", "GUARDIAN_LLM_MODEL": "m"}
-    for command in ("diagnose", "propose"):
-        refused = runner.invoke(app, ["eval", command, "--out", str(out)], env=configured)
-        assert refused.exit_code == 1 and "--real" in refused.output
+    for provider in ("anthropic", "ollama"):
+        configured = {**NO_LLM_ENV, "GUARDIAN_LLM_PROVIDER": provider, "GUARDIAN_LLM_MODEL": "m"}
+        for command in ("diagnose", "propose"):
+            refused = runner.invoke(app, ["eval", command, "--out", str(out)], env=configured)
+            assert refused.exit_code == 1 and "--real" in refused.output
     assert not out.exists()
 
 

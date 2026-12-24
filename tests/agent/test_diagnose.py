@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import re
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 
 import pandas as pd
@@ -26,7 +28,9 @@ from guardian.agent.diagnose import (
     LLMError,
     LLMRefusal,
     LLMRequest,
+    OllamaClient,
     RecordingClient,
+    Usage,
     diagnose,
     diagnose_bundle,
     make_client,
@@ -243,6 +247,80 @@ def test_anthropic_client_refusal_and_errors() -> None:
         AnthropicClient("", sdk_client=object())
 
 
+@pytest.fixture
+def ollama():
+    """A stand-in for Ollama's /api/chat: ``serve(status, *lines)`` sets the reply."""
+    seen: list[dict] = []
+    reply: dict = {}
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = self.rfile.read(int(self.headers["Content-Length"]))
+            seen.append({"path": self.path, **json.loads(body)})
+            self.send_response(reply["status"])
+            self.end_headers()
+            self.wfile.write("".join(f"{line}\n" for line in reply["lines"]).encode())
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def serve(status, *lines):
+        reply.update(status=status, lines=[json.dumps(line) for line in lines])
+
+    yield SimpleNamespace(url=f"http://127.0.0.1:{server.server_port}/", seen=seen, serve=serve)
+    server.shutdown()
+    server.server_close()
+
+
+def test_ollama_client_request_shape_text_and_usage(ollama, monkeypatch) -> None:
+    monkeypatch.setenv("http_proxy", "http://127.0.0.1:9")  # never used
+    monkeypatch.delenv("no_proxy", raising=False)
+    monkeypatch.delenv("NO_PROXY", raising=False)
+    ollama.serve(
+        200,
+        {"message": {"content": "", "thinking": "hmm"}, "done": False},
+        {"message": {"content": '{"a":'}, "done": False},
+        {"message": {"content": " 1}"}, "done": False},
+        {"message": {"content": ""}, "done": True, "prompt_eval_count": 70, "eval_count": 9},
+    )
+    client = OllamaClient("local", base_url=ollama.url, max_tokens=1234, thinking=False)
+    assert client.complete(LLMRequest(key="k", system="sys", prompt="hello")) == '{"a": 1}'
+    assert client.last_usage == Usage(70, 9)
+    (sent,) = ollama.seen
+    assert sent["path"] == "/api/chat" and sent["model"] == "local"
+    assert sent["messages"] == [
+        {"role": "system", "content": "sys"},
+        {"role": "user", "content": "hello"},
+    ]
+    assert sent["format"] == RESPONSE_SCHEMA and sent["think"] is False
+    assert sent["options"] == {"num_predict": 1234, "num_ctx": 16384}
+
+    # A prompt never outgrows the context: Ollama would drop its start without saying so.
+    client.complete(LLMRequest(key="k", system="", prompt="x" * 60_000))
+    assert ollama.seen[-1]["options"]["num_ctx"] == 32768
+
+
+def test_ollama_client_errors(ollama) -> None:
+    request = LLMRequest(key="k", system="s", prompt="p")
+    client = OllamaClient("local", base_url=ollama.url)
+    ollama.serve(404, {"error": "model 'local' not found"})
+    with pytest.raises(LLMError, match=r"404.*not found"):
+        client.complete(request)
+    ollama.serve(200, {"message": {"content": "{"}}, {"error": "out of memory"})
+    with pytest.raises(LLMError, match="out of memory"):
+        client.complete(request)
+    ollama.serve(200, {"message": {"content": "{"}, "done": False})  # connection cut
+    with pytest.raises(LLMError, match="before the answer was complete"):
+        client.complete(request)
+    with pytest.raises(LLMError, match=r"127\.0\.0\.1:9"):
+        OllamaClient("local", base_url="http://127.0.0.1:9").complete(request)
+    with pytest.raises(LLMConfigError, match="GUARDIAN_LLM_MODEL"):
+        make_client(env={"GUARDIAN_LLM_PROVIDER": "ollama"})
+
+
 def test_config_comes_from_the_environment(tmp_path) -> None:
     env = {
         "GUARDIAN_LLM_PROVIDER": "anthropic",
@@ -278,6 +356,15 @@ def test_config_comes_from_the_environment(tmp_path) -> None:
         env={"GUARDIAN_LLM_PROVIDER": "fake", "GUARDIAN_LLM_FAKE_RESPONSES": str(recordings)}
     )
     assert isinstance(fake, FakeClient) and fake.model == "rec"
+
+    local = make_client(
+        env={
+            "GUARDIAN_LLM_PROVIDER": "ollama",
+            "GUARDIAN_LLM_MODEL": "local",
+            "GUARDIAN_LLM_BASE_URL": "http://gpu-box:11434/",
+        }
+    )
+    assert isinstance(local, OllamaClient) and local.base_url == "http://gpu-box:11434"
 
     pytest.importorskip("anthropic")
     real = make_client(env={**env, "MY_KEY": "sk-test-not-used"})
