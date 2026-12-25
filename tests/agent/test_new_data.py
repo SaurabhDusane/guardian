@@ -12,9 +12,10 @@ from typer.testing import CliRunner
 
 from guardian.agent import eval as agent_eval
 from guardian.agent.diagnose import FakeClient
+from guardian.agent.metering import MeteredClient, Prices, ResponseCache
 from guardian.demo.new_data import (
     CHANGES,
-    NEW_FORMATS,
+    FIXABLE,
     WRONG_DATA,
     ChangedOrdersLoader,
     changes_by_name,
@@ -25,7 +26,7 @@ from guardian.runner.cli import app
 from ..helpers.project_repo import SPEC_REL, repo_state
 from .helpers import SPEC, answer, fix_answer, with_block
 
-NAMES = [c.name for c in NEW_FORMATS]
+NAMES = [name for name in CHANGES if name in FIXABLE]
 
 
 def _wrap(old: str, column: str, change: str) -> str:
@@ -58,6 +59,36 @@ FIXES = {
         "standardize", "currency", "text.replace({'$': 'USD', '€': 'EUR', '£': 'GBP'})"
     ),
     "long_customer_ids": _wrap("customers", "customer_id", "text.str.replace('CUST-', 'C')"),
+    "order_ids_with_year": _wrap("ingest", "order_id", "text.str.removesuffix('/2024')"),
+    "renamed_amount": (
+        "def fixed(df):\n    return ingest(df.rename(columns={'order_amount': 'amount'}))\n"
+    ),
+    "dotted_dates": (
+        "def fixed(df):\n    out = parse(df)\n"
+        "    times = pd.to_datetime(\n        _text(df['order_ts']), "
+        "format='%d.%m.%Y %H.%M.%S', utc=True, errors='coerce'\n    )\n"
+        "    out['order_time'] = out['order_time'].fillna(times)\n    return out\n"
+    ),
+    "currency_before_amounts": _wrap("parse", "amount", "text.str.removeprefix('USD ')"),
+    "quantities_in_words": _wrap(
+        "parse", "quantity", "text.replace({'one': '1', 'two': '2', 'three': '3', 'four': '4'})"
+    ),
+    "currency_names": _wrap(
+        "standardize",
+        "currency",
+        "text.replace({'US Dollar': 'USD', 'Euro': 'EUR', 'Pound Sterling': 'GBP'})",
+    ),
+    "german_countries": _wrap(
+        "standardize",
+        "country",
+        "text.replace({'Vereinigte Staaten': 'US', 'Deutschland': 'DE', "
+        "'Vereinigtes Königreich': 'GB', 'Frankreich': 'FR'})",
+    ),
+    "bare_customer_numbers": _wrap(
+        "customers",
+        "customer_id",
+        "text.where(~text.str.fullmatch(r'\\d+'), 'C' + text.str.zfill(4))",
+    ),
 }
 
 
@@ -166,6 +197,39 @@ def test_an_outage_is_not_a_good_decision(cases, project_repo, tmp_path, answers
     assert report.to_dict()["left_alone"] == [0, 1]
 
 
+def test_a_dry_run_knows_which_answers_are_saved(cases, project_repo, tmp_path) -> None:
+    case = cases["amounts_with_currency"]
+    cache = ResponseCache(tmp_path / "cache")
+    spec_path = project_repo / SPEC_REL
+
+    def calls() -> tuple[int, int]:
+        estimate = agent_eval.estimate_propose(
+            [case], spec_path=spec_path, repo=project_repo, model="m", repeats=1, cache=cache,
+            read_cache=True, expected_output=1000, max_tokens=4096, prices=Prices(None, None),
+        )  # fmt: skip
+        return estimate.calls, estimate.cached_calls
+
+    assert calls() == (2, 0)  # the diagnosis and the first fix
+    client = FakeClient(
+        {
+            case.case_id: answer("upstream_data_drift"),
+            f"{case.case_id}:fix": fix_answer(
+                "new_version", "fixed", FIXES["amounts_with_currency"]
+            ),
+        },
+        model="m",
+    )
+    agent_eval.run_fix_eval(
+        [case],
+        MeteredClient(client, cache=cache),
+        spec=SPEC,
+        spec_path=spec_path,
+        repo=project_repo,
+        workdir=tmp_path / "work",
+    )
+    assert calls() == (0, 2)
+
+
 def test_cli_scores_new_data_in_its_own_section(tmp_path, cases, project_repo) -> None:
     case = cases["prefixed_order_ids"]
     recordings = tmp_path / "answers.json"
@@ -180,9 +244,18 @@ def test_cli_scores_new_data_in_its_own_section(tmp_path, cases, project_repo) -
     assert done.exit_code == 0, done.output
     report = json.loads(out.with_suffix(".json").read_text(encoding="utf-8"))
     data = report["propose_new_data"]
-    assert data["fixed"] == [0, 2] and data["meta"]["filters"]["faults"] == ["new_data"]
-    assert "# Fix proposals: new data" in out.read_text(encoding="utf-8")
-    dry = CliRunner().invoke(app, [*args[:6], "--dry-run", "--model", "m"])
-    assert dry.exit_code == 0 and "Cases: 2 x 1" in dry.output, dry.output
+    assert data["fixed"] == [0, 4] and data["by_set"]["2"]["fixed"] == [0, 2]
+    text = out.read_text(encoding="utf-8")
+    assert "set 2, kept for scoring | 0/2 new formats fixed" in text
+    combined = "new formats fixed, with the exact output"  # the sets are never added up
+    assert f"| {combined} |" not in text and f"{combined}: " not in done.output
+    assert data["meta"]["filters"]["faults"] == ["new_data"]
+    assert "# Fix proposals: new data" in text
+    dry_args = [*args[:6], "--dry-run", "--model", "m"]
+    dry = CliRunner().invoke(app, dry_args)
+    assert dry.exit_code == 0 and "Cases: 4 x 1" in dry.output, dry.output
+    one_set = CliRunner().invoke(app, [*dry_args, "--data-set", "2"])
+    assert one_set.exit_code == 0 and "Cases: 2 x 1" in one_set.output, one_set.output
+    assert CliRunner().invoke(app, [*dry_args, "--data-set", "3"]).exit_code == 2
     none = CliRunner().invoke(app, [*args, "--roles", "leaf"])
     assert none.exit_code == 2 and "No cases match" in none.output

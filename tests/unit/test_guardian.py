@@ -149,6 +149,87 @@ def test_non_dataframe_return_is_a_crash(tmp_path) -> None:
         assert g.run_block("b5", "r1").reason == CRASH_REASON
 
 
+def _twice(df: pd.DataFrame, *_: pd.DataFrame) -> pd.DataFrame:
+    """A rename or a join gone wrong: two columns called ``amount``."""
+    return pd.concat([df, df[["amount"]]], axis=1)
+
+
+@pytest.mark.parametrize("block", ["b1", "b5"])  # with a schema, and without one
+def test_a_repeated_column_name_is_a_crash_of_the_block(tmp_path, block) -> None:
+    with Guardian(make_spec(), tmp_path, registry=REGISTRY) as g:
+        g.run_block(block, "r1", [frame([1.0, 2.0])])
+        g.registry["identity"] = _twice
+        assert g.run_block(block, "r2", [frame([1.0, 2.0])]).reason == CRASH_REASON
+        (error,) = g.events.query(kind=EventKind.ERROR, block=block)
+        assert "more than one column named ['amount']" in error.data["error"]
+        assert g.snapshots.last_good(block).run_id == "r1"
+
+
+def test_a_replay_that_repeats_a_column_leaves_records_quarantined(tmp_path) -> None:
+    with Guardian(make_spec(threshold=1.0), tmp_path, registry=REGISTRY) as g:
+        g.on_output("b1", "r1", frame([-1.0]))
+        g.registry["identity"] = _twice
+        result = g.replay("b1")
+        assert (result.replayed, result.still_failing) == (0, 1)
+        assert g.quarantine.count(status=QuarantineStatus.QUARANTINED) == 1
+
+
+def _noted(amounts: list[float], notes: list[object]) -> pd.DataFrame:
+    """Values of any type in a column that no schema looks at."""
+    return frame(amounts).assign(note=pd.Series(notes, dtype=object))
+
+
+def test_output_that_cannot_be_stored_rolls_back(guardian) -> None:
+    guardian.on_output("b1", "r1", _noted([1.0, 2.0], ["a", "b"]))
+    decision = guardian.on_output("b1", "r2", _noted([1.0, 2.0], ["a", 2.5]))
+    assert decision.action is Action.ROLLBACK
+    assert decision.reason == "column 'note' cannot be stored: it holds float and str values"
+    assert guardian.snapshots.last_good("b1").run_id == "r1"
+    assert [r.payload()["note"] for r in guardian.quarantine.list(block="b1")] == ["a", 2.5]
+
+
+@pytest.mark.parametrize(
+    ("df", "problem", "kept"),
+    [
+        (_noted([1.0], [2**70]), "column 'note' cannot be stored: it holds a number", 2**70),
+        (_noted([1.0], ["\ud83d!"]), "column 'note' cannot be stored: it holds text", "\\ud83d!"),
+        (
+            frame([1.0]).assign(note=pd.arrays.SparseArray([1])),
+            "column 'note' cannot be stored: it holds Sparse",
+            1,
+        ),
+        (
+            _noted([1.0, 2.0], ["a", "b"]).set_axis(["x", 1]),
+            "the row labels cannot be stored: they hold int and str values",
+            "a",
+        ),
+    ],
+    ids=["a number too large", "half an emoji", "sparse", "row labels"],
+)
+def test_unusual_output_rolls_back_and_keeps_its_rows(guardian, df, problem, kept) -> None:
+    decision = guardian.on_output("b1", "r1", df)
+    assert decision.action is Action.ROLLBACK and decision.reason.startswith(problem)
+    records = guardian.quarantine.list(block="b1")
+    assert len(records) == len(df) and records[0].payload()["note"] == kept
+
+
+def test_rejected_rows_may_hold_values_that_cannot_be_stored(guardian) -> None:
+    decision = guardian.on_output("b1", "r1", _noted([1.0] * 9 + [-1.0], ["a"] * 9 + [2.5]))
+    assert (decision.action, decision.bad_rows) == (Action.PASS, 1)
+
+
+def test_a_replay_that_cannot_be_merged_leaves_records_quarantined(tmp_path) -> None:
+    """The fixed version returns numbers where the last-good rows have a mix of others."""
+    with Guardian(make_spec(threshold=1.0), tmp_path, registry=REGISTRY) as g:
+        g.on_output("b1", "r1", _noted([1.0, -2.0], [[1], "x"]))
+        g.registry["identity"] = lambda df: df.assign(amount=2.0, note=2.5)
+        result = g.replay("b1")
+        assert (result.replayed, result.still_failing) == (0, 1)
+        (error,) = g.events.query(kind=EventKind.ERROR, block="b1")
+        assert "with the last-good rows, column 'note' cannot be stored" in str(error.data)
+        assert g.snapshots.last_good("b1").run_id == "r1"
+
+
 def test_run_block_passes_output_to_on_output(guardian) -> None:
     decision = guardian.run_block("b1", "r1", [frame([1.0, -1.0, 2.0, 3.0, 4.0])])
     assert decision.action is Action.PASS and decision.bad_rows == 1

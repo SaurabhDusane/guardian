@@ -11,8 +11,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Protocol, runtime_checkable
 
+import numpy as np
 import pandas as pd
 import pandera.pandas as pa
+import pyarrow
 from pandera.errors import SchemaError, SchemaErrors
 
 RULE_COL = "_guardian_rule"
@@ -46,6 +48,16 @@ class Validator(Protocol):
     def validate(self, df: pd.DataFrame) -> ValidationResult: ...
 
 
+def require_table(out: Any, who: str) -> pd.DataFrame:
+    """``out``, if it can be validated and stored: a DataFrame with unique column names."""
+    if not isinstance(out, pd.DataFrame):
+        raise TypeError(f"{who} returned {type(out).__name__}, not DataFrame")
+    if not out.columns.is_unique:
+        repeated = list(dict.fromkeys(out.columns[out.columns.duplicated()]))
+        raise ValueError(f"{who} returned more than one column named {repeated}")
+    return out
+
+
 def _with_rules(rows: pd.DataFrame, rules: list[str], reasons: list[str]) -> pd.DataFrame:
     out = rows.copy()
     out[RULE_COL] = pd.Series(rules, index=out.index, dtype=object)
@@ -61,6 +73,55 @@ def schema_failure(df: pd.DataFrame, message: str, rule: str = "schema") -> Vali
         schema_error=message,
         bad_positions=tuple(range(len(df))),
     )
+
+
+def _always_fits(dtype: Any) -> bool:
+    """Plain numbers, dates and text can be written whatever the values are."""
+    if isinstance(dtype, np.dtype):
+        return dtype.kind in "biufmM" and dtype.itemsize <= 8
+    return isinstance(dtype, pd.StringDtype) and dtype.storage != "python"
+
+
+def _why_unwritable(df: pd.DataFrame, values: Any, preserve_index: bool) -> str | None:
+    """What it is about ``values``, all there is to write in ``df``, that a snapshot has no
+    room for, or None. It names their types only: a value may be sensitive."""
+    try:
+        pyarrow.Table.from_pandas(df, preserve_index=preserve_index)
+    except OverflowError:
+        return "a number of more than 64 bits"
+    except UnicodeError:
+        return "text that is not valid Unicode"
+    except (pyarrow.ArrowException, TypeError, ValueError):
+        dtype = values.dtype
+        if isinstance(dtype, pd.CategoricalDtype) or pd.api.types.is_object_dtype(dtype):
+            kinds = sorted({type(v).__name__ for v in values.dropna()})
+            return f"{' and '.join(kinds)} values"
+        return f"{dtype} values"
+    return None
+
+
+def why_unstorable(df: pd.DataFrame) -> str | None:
+    """Why ``df`` cannot be written as a snapshot, or None: a column of values that have no
+    common type, such as text and numbers, or of a type that a snapshot has no room for.
+    Typed data costs nothing: only columns that might not fit are tried."""
+    for i, (column, dtype) in enumerate(df.dtypes.items()):
+        if not _always_fits(dtype):
+            problem = _why_unwritable(df.iloc[:, [i]], df.iloc[:, i], preserve_index=False)
+            if problem is not None:
+                return f"column {column!r} cannot be stored: it holds {problem}"
+    if not _always_fits(df.index.dtype):
+        problem = _why_unwritable(df.iloc[:, []], df.index, preserve_index=True)
+        if problem is not None:
+            return f"the row labels cannot be stored: they hold {problem}"
+    return None
+
+
+def storable(result: ValidationResult, df: pd.DataFrame) -> ValidationResult:
+    """``result`` of validating ``df``, or a schema failure if the rows that passed cannot be
+    stored. Rows that are quarantined anyway may hold anything."""
+    if result.schema_error is None and (problem := why_unstorable(result.good)) is not None:
+        return schema_failure(df, problem)
+    return result
 
 
 class PassthroughValidator:

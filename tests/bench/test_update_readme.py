@@ -193,6 +193,36 @@ def test_agent_table_includes_new_data_and_exact_output(agent_report) -> None:
     assert update_readme.not_real(fake) == ["propose_new_data"]
 
 
+def test_agent_table_never_adds_up_the_two_sets(agent_report) -> None:
+    def sets(first: int, second: int, left: int) -> dict:
+        return {
+            "1": {"fixed": [first, 8], "left_alone": [2, 2]},
+            "2": {"fixed": [second, 8], "left_alone": [left, 2]},
+        }
+
+    fix = agent_report["propose"]
+    new = {**fix, "cases": 20, "fixed": [14, 16], "left_alone": [4, 4], "by_set": sets(8, 6, 2)}
+    report = {**agent_report, "propose": {**fix, "exact": [8, 8]}, "propose_new_data": new}
+    table = update_readme.agent_table(report)
+    assert "14/16" not in table and "before" not in table
+    unseen = "| New formats fixed, with the exact output: set 2, kept for scoring | "
+    known = "| New formats fixed, with the exact output: set 1, which the agent was improved on | "
+    assert f"{unseen}**75.0% (6/8)** |" in table and f"{known}100.0% (8/8) |" in table
+
+    before = {
+        "diagnose": {"correct": 80, "answers": 96},
+        "propose": {"promoted": 5, "attempts": 8, "exact": [4, 8]},
+        "propose_new_data": {"by_set": sets(1, 3, 1)},
+    }
+    table = update_readme.agent_table(report, before)
+    assert f"{unseen}**75.0% (6/8)**, before: 3/8 |" in table
+    assert f"{known}100.0% (8/8), before: 1/8 |" in table
+    assert "| Lost data left alone | 100.0% (4/4), before: 3/4 |" in table
+    assert "| Diagnosis accuracy | **93.8% (90/96)**, before: 80/96 |" in table
+    assert "| Fix success (passes shadow promotion) | **75.0% (6/8)**, before: 5/8 |" in table
+    assert "original code's output | 100.0% (8/8), before: 4/8 |" in table
+
+
 def test_agent_table_fills_the_readme_and_refuses_fake_answers(
     tmp_path, agent_report, monkeypatch
 ) -> None:

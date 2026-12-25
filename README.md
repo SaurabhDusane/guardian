@@ -202,7 +202,8 @@ both runners.
 
 1. Validate `df` against the block's Pandera schema. Rows are split into good and bad,
    and each bad row gets a `rule_name` and a `reason`. A frame-level failure (a missing
-   column, a frame-wide check) is a *schema-level* failure.
+   column, a frame-wide check) is a *schema-level* failure. So are good rows that no
+   snapshot can hold, such as a column with both text and numbers.
 2. Bad rows go to quarantine with `block, run_id, rule_name, reason, ts, status`
    (`QUARANTINED`) and the original row as `payload_json`.
 3. If the bad-row fraction is at or below the block's `quarantine_threshold`, the good
@@ -212,8 +213,8 @@ both runners.
    becomes `DEGRADED` and the decision is **ROLLBACK**, so consumers keep reading the
    previous last-good snapshot. The rows that were still good are quarantined too
    (rule `rollback`) so nothing is lost.
-5. If the block function raises (or does not return a DataFrame), the result is
-   **ROLLBACK** with reason `crash`.
+5. If the block function raises (or does not return a DataFrame with unique column names),
+   the result is **ROLLBACK** with reason `crash`.
 
 **On a consumer's input: `resolve_input(block, upstream) -> DataRef`**
 
@@ -1060,6 +1061,7 @@ uv run guardian eval diagnose --real --repeats 3
 uv run guardian eval propose --dry-run
 uv run guardian eval propose --real
 uv run guardian eval propose --new-data --real          # harder: nothing to restore
+uv run guardian eval propose --new-data --data-set 1 --real   # only the set to improve on
 uv run python bench/update_readme.py                    # fills the table below
 ```
 
@@ -1114,14 +1116,15 @@ check:
 - the cache, the `--real` gate, dry-run counts and redaction.
 
 **Real-model results.** Filled in by `bench/update_readme.py` from
-`bench/agent_eval.json`. It refuses sections produced from recorded answers.
+`bench/agent_eval.json`. It refuses sections produced from recorded answers. "Before" is
+the agent before the work on that kind of failure, from `bench/agent_eval_before.json`.
 
 <!-- agent-eval:start -->
-Diagnosis: model `qwen3.5:4b` (Ollama, thinking off), 2026-12-24, commit `1f222e6424`, 32 cases x 1 repeat(s). Fixes: model `qwen3.5:4b` (Ollama, thinking off), 2026-12-24, commit `1f222e6424`, 8 code_bug cases x 1 repeat(s), dry run. New data: model `qwen3.5:4b` (Ollama, thinking off), 2026-12-24, commit `1f222e6424`, 10 cases x 1 repeat(s), dry run. All numbers come from synthetic faults injected into the demo pipeline's generated data (one fault type per case, labeled by construction), not from real incidents.
+Diagnosis: model `qwen3.5:4b` (Ollama, thinking off), 2026-12-25, commit `b2dff8eb69`, 32 cases x 1 repeat(s). Fixes: model `qwen3.5:4b` (Ollama, thinking off), 2026-12-25, commit `b2dff8eb69`, 8 code_bug cases x 1 repeat(s), dry run. New data: model `qwen3.5:4b` (Ollama, thinking off), 2026-12-25, commit `b2dff8eb69`, 20 cases x 1 repeat(s), dry run. All numbers come from synthetic faults injected into the demo pipeline's generated data (one fault type per case, labeled by construction), not from real incidents.
 
 | Measurement | Result |
 |---|---|
-| Diagnosis accuracy | **100.0% (32/32)** |
+| Diagnosis accuracy | **100.0% (32/32)**, before: 30/32 |
 | The same cases by a rule on two measured facts, no model | 100.0% (32/32) |
 | Accuracy on code_bug faults | 100.0% (8/8) |
 | Accuracy on corrupt_rows faults | 100.0% (8/8) |
@@ -1131,13 +1134,14 @@ Diagnosis: model `qwen3.5:4b` (Ollama, thinking off), 2026-12-24, commit `1f222e
 | Expected calibration error | 0.034 |
 | Diagnosis: median latency per case | 302.3332 s |
 | Diagnosis: tokens and cost | 358,196 in / 9,429 out, no API cost |
-| Fix success (passes shadow promotion) | **100.0% (8/8)** |
-| Fixes that give exactly the original code's output | 100.0% (8/8) |
-| Fixes: tokens and cost | 231,144 in / 4,840 out, no API cost |
-| New formats fixed, with the exact output | **12.5% (1/8)** |
-| Lost data left alone | 100.0% (2/2) |
-| New data: failure reasons | a note instead of a fix: 1; no usable fix plan: 2; unit tests failed: 4 |
-| New data: tokens and cost | 420,411 in / 20,562 out, no API cost |
+| Fix success (passes shadow promotion) | **100.0% (8/8)**, before: 6/8 |
+| Fixes that give exactly the original code's output | 100.0% (8/8), before: 5/8 |
+| Fixes: tokens and cost | 221,304 in / 4,598 out, no API cost |
+| New formats fixed, with the exact output: set 2, kept for scoring | **87.5% (7/8)**, before: 0/8 |
+| New formats fixed, with the exact output: set 1, which the agent was improved on | 100.0% (8/8), before: 1/8 |
+| Lost data left alone | 100.0% (4/4), before: 4/4 |
+| New data: failure reasons | a note instead of a fix: 1 |
+| New data: tokens and cost | 686,403 in / 23,958 out, no API cost |
 <!-- agent-eval:end -->
 
 How to read these numbers:
@@ -1149,10 +1153,18 @@ How to read these numbers:
 - **The code_bug fixes can mostly be copied.** The last good code is in the evidence, so
   restoring it is often the right fix, and undoing the change by hand would do as well.
 - **New data is the harder test,** because there is no earlier code to copy.
-- **The agent was improved on these same cases.** On its first run it got 30 of 32 diagnoses
-  and 6 of 8 fixes (5 with the exact output). Its failures led to the second look and the
-  second try, so the scores above are not from unseen cases. The new-data score is a first run.
-- The sets are small, so one case moves a score by several points.
+- **Set 2 is the score to quote.** The agent was improved on the other cases: its failures
+  there led to the second look, the second try and the measured differences. The model first
+  answered set 2 when the agent was final. It answered each case once, and how the agent
+  works was not changed afterwards. Set 2 had one earlier use: when the code that measures
+  the differences was written, its output was checked on both sets.
+- **The one miss in set 2** is dates such as `25.02.2024 01.25.08`. A fix read them but broke
+  the older date formats, so it was refused. The model then blamed the source, which was
+  wrong. Nothing was promoted.
+- **Three of the seven fixes in set 2 are lists of words:** quantities in words, names of
+  currencies and countries in German. They cover the words in the data. Any other word stays
+  in quarantine.
+- The sets are small, they were written along with the agent, and every case ran once.
 
 ## Self-healing loop
 
@@ -1197,13 +1209,31 @@ fit the diagnosed root cause:
 
 When the code is not what broke, a `new_version` is for data that is valid but arrives in
 a form the code cannot read yet, such as a new date format. It must leave every row the
-live version already handled exactly as it was.
+live version already handled exactly as it was. For these, the request ends with what
+Guardian measured (`guardian/agent/forms.py`): the values only the failing rows have, next to
+what the working rows have in the same column, and any missing column with a new one that
+looks like it. This compares and counts. It never guesses what a value means. It also says
+which of the failing values the last good run had rejected already, and gives the model a
+function to complete. That function only turns one text value into another: the code around
+it applies it to the columns in question, skips missing values, and leaves the rest to the
+live version. The small model in the test below managed that more often than code for a
+whole column.
+
+A value that was invalid yesterday is not a new format today. So a `new_version` for new data
+also runs on the last good run's inputs, and is refused if it accepts rows that were rejected
+then: turning `N/A` into `0` passes every rule of a schema, and is made up. This is strict on
+purpose. If a new format had already started to trickle in before the failure, its first rows
+count as invalid too, and a person has to write that fix. The check does not cover a block
+that reads the source itself, because only today's data can be loaded again, or one that
+merges rows.
 
 The plan is checked like a diagnosis:
 
-- Invalid JSON, a disallowed action, or code that doesn't parse or rebinds an existing
-  name is retried once, then rejected.
-- A citation of a nonexistent evidence ID is rejected at once.
+- Invalid JSON, a disallowed action, a citation of a nonexistent evidence ID, or code that
+  doesn't parse or rebinds an existing name is retried once, then rejected.
+- A function that reuses a name of the module is renamed first where that has one safe
+  reading (`guardian/agent/names.py`), such as a second `parse` that wraps the live one. A
+  forgotten `import re` is added for the same reason.
 
 New code is only ever **appended** under a new name. The patch can't edit an existing
 definition, and a new version never replaces the live one, so a fix still has to earn
@@ -1229,7 +1259,8 @@ branch:
    `origin` remote or `GUARDIAN_GITHUB_REPO`. Otherwise the attempt is recorded as
    `failed` with its reasons. The default is `--dry-run`: GitHub is never touched.
 5. **Try again.** A fix that fails goes back to the model with its code and the reasons,
-   and the model can answer with another one: at most three fixes in all, and the same
+   and the model can answer with another one. The reasons say which rows the fix broke that
+   used to work, what it turned their values into, and which values it still cannot read. At most three fixes in all, and the same
    fix twice ends it. Error messages can quote data, so redacted columns are masked in
    them too, also when a printed table cut them short. The unit tests can quote rows of
    their own, so with redacted columns only the type of each of their errors is sent.
@@ -1318,17 +1349,21 @@ These cases can be fixed by copying: the last good code is in the evidence. The 
 sending half its rows (or, for a renamed column, all of them) in a form the pipeline has
 never seen, defined in `guardian/demo/new_data.py`:
 
-- eight new formats, such as dates in milliseconds, `62.73 USD`, or `DEU` for Germany. A
+- sixteen new formats, such as dates in milliseconds, `62.73 USD`, or `DEU` for Germany. A
   fix counts only if it is promoted **and** the block then gives exactly the output it gave
   for the same orders in the old form;
-- two cases of lost data (`N/A`, `Unknown`), where no code can bring the values back. There
+- four cases of lost data (such as `N/A`), where no code can bring the values back. There
   the agent does well by not having a fix ready.
+
+They come in two sets of ten. The agent was improved after reading its failures on set 1, so
+its score there is flattering. Set 2 is kept for scoring: it was written before any model had
+run on it, and the reports never add the two up.
 
 Both run against a real model only with `--real`, and never touch GitHub. Options, cost
 control and the report file are described under "Running it against a real model" above. In
 pytest they run against FakeClient only. The tests script broken fixes, a misdiagnosis and a
 fix that guesses a value wrong, check the metric against an independent tally, and prove
-with fixes written by hand that all eight new formats can be repaired exactly.
+with fixes written by hand that all sixteen new formats can be repaired exactly.
 
 ### What the agent is NOT allowed to do
 
@@ -1745,6 +1780,7 @@ bench/
   run_failures.py  failure test: every step broken in every way -> failures.json, failures.md
   update_readme.py  README tables <- failures.json, results.json, agent_eval.json
   agent_eval.json / agent_eval.md  written by `guardian eval diagnose|propose --real` (manual)
+  agent_eval_before.json  the same scores from before the agent was improved
   test_timings_before.md / test_timings_after.md  test suite profiling (Phase 13)
 tests/
   helpers/     blocks_by_role (DAG roles) and block profiles, shared by the tests

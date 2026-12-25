@@ -680,11 +680,9 @@ def contradiction(root_cause: str, bundle: EvidenceBundle) -> str | None:
 
     Two facts are measured, not judged: whether the block's code changed since its last
     good run, and whether the structure of its output did. An answer that goes against
-    either is worth asking about. It can still be right: a harmless edit can land on the
-    day the data goes bad.
+    either, or that names no cause in spite of one, is worth asking about. It can still be
+    right: a harmless edit can land on the day the data goes bad.
     """
-    if root_cause == UNKNOWN:
-        return None
     code = next(iter(bundle.of_kind("code_change")), None)
     if root_cause != "code_bug" and code is not None and code.data.get("changed") is True:
         return (
@@ -704,7 +702,7 @@ def contradiction(root_cause: str, bundle: EvidenceBundle) -> str | None:
         )
         if (v := schema.data.get(k))
     }
-    if root_cause == "upstream_data_drift" and changes:
+    if root_cause in ("upstream_data_drift", UNKNOWN) and changes:
         return (
             f"{schema.id} (schema_diff) records a change in the output's structure "
             f"({json.dumps(changes, sort_keys=True)}). A column that is missing, renamed, added or "

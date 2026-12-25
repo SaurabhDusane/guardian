@@ -208,6 +208,14 @@ def test_candidate_crash_is_recorded_not_raised(g) -> None:
     assert not last.within_tolerance and "candidate crashed" in last.notes[0]
 
 
+def test_a_candidate_whose_output_cannot_be_stored_is_recorded_not_raised(g) -> None:
+    g.registry["ident_v2"] = lambda df: df.assign(note=pd.Series(["a", 1.0] * 5, dtype=object))
+    g.shadow_start("b", "v2")
+    shadow = run(g, "r1").get("b").shadow
+    assert (shadow.rows_passed, shadow.within_tolerance) == (0, False)
+    assert "column 'note' cannot be stored" in " ".join(shadow.notes)
+
+
 def test_promotion_of_an_out_block_marks_it_healthy_and_restores_edges(g) -> None:
     run(g, "r0")
     g.set_block_status("b", BlockStatus.OUT)

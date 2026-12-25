@@ -47,6 +47,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pandas as pd
 import yaml
 
@@ -61,6 +62,7 @@ from guardian.agent.diagnose import (
 )
 from guardian.agent.evidence import (
     EVIDENCE_FILE,
+    REDACTED,
     EvidenceBundle,
     Redactor,
     baseline_run,
@@ -69,6 +71,8 @@ from guardian.agent.evidence import (
     diagnosis_dir,
     redacted_columns,
 )
+from guardian.agent.forms import NewForm, new_forms, renamed_columns
+from guardian.agent.names import with_imports, without_clashes
 from guardian.agent.safety import (
     BRANCH_PREFIX,
     AgentPolicyError,
@@ -96,6 +100,8 @@ from guardian.core.validation import (
     PanderaValidator,
     ValidationResult,
     Validator,
+    require_table,
+    storable,
 )
 from guardian.runner.spec_loader import SpecError, parse_spec
 
@@ -243,13 +249,18 @@ def parse_fix(text: str, root_cause: str) -> FixPlan:
     return plan
 
 
-def fix_prompt(bundle: EvidenceBundle, diagnosis: Diagnosis, context: Mapping[str, Any]) -> str:
-    """The first request for a fix plan (a retry appends why the answer was rejected)."""
+def fix_prompt(
+    bundle: EvidenceBundle, diagnosis: Diagnosis, context: Mapping[str, Any], hints: str = ""
+) -> str:
+    """The first request for a fix plan (a retry appends why the answer was rejected).
+
+    ``hints`` (``new_data_hints``) come last, where they are not lost in the evidence."""
     return (
         f"Propose a fix for block {bundle.block!r} (run {bundle.run_id!r}).\n\n"
         f"<diagnosis>\n{json.dumps(diagnosis.to_dict(), sort_keys=True)}\n</diagnosis>\n\n"
         f"<context>\n{json.dumps(context, sort_keys=True)}\n</context>\n\n"
         f"<evidence>\n{bundle.to_json(indent=None)}\n</evidence>"
+        + (f"\n\n{hints}" if hints else "")
     )
 
 
@@ -260,16 +271,17 @@ def request_fix(
     client: LLMClient,
     *,
     key: str,
-    check: Callable[[FixPlan], None],
+    check: Callable[[FixPlan], FixPlan],
     failed: Sequence[str] = (),
+    hints: str = "",
 ) -> tuple[FixPlan | None, str | None, int]:
     """Ask for a fix plan; returns (plan, rejection reason, attempts).
 
-    Invalid answers (bad JSON, wrong shape, disallowed action, code that fails
-    ``check``) are retried once; citations of evidence that does not exist are rejected
-    without retry. ``failed`` describes earlier fixes that did not pass their checks.
+    Invalid answers (bad JSON, wrong shape, disallowed action, evidence that does not
+    exist, code that fails ``check``) are retried once. ``check`` returns the plan to use.
+    ``failed`` describes earlier fixes that did not pass their checks.
     """
-    prompt = fix_prompt(bundle, diagnosis, context)
+    prompt = fix_prompt(bundle, diagnosis, context, hints)
     if failed:
         prompt += (
             "\n\nThese fixes were applied and failed their checks. Work out why, and write one "
@@ -299,10 +311,11 @@ def request_fix(
         known = set(bundle.ids)
         bad = [e for e in plan.evidence if e not in known]
         if not plan.evidence or bad:
-            cited = ", ".join(bad) if bad else "nothing"
-            return None, f"the fix cites evidence that is not in the bundle: {cited}", attempt
+            cited = _cut_problem(", ".join(bad)) if bad else "nothing"
+            error = f"the fix cites evidence that is not in the bundle: {cited}"
+            continue
         try:
-            check(plan)
+            plan = check(plan)
         except ResponseError as exc:
             error = str(exc)
             continue
@@ -684,10 +697,216 @@ def _redactor(g: Any, block: str, *frames: pd.DataFrame | None) -> Redactor:
     return Redactor(redacted_columns(g.spec, block), frames)
 
 
+def _by_input(
+    inputs: list[pd.DataFrame], out: pd.DataFrame, result: ValidationResult
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The rows behind ``result``'s bad and good rows: the block's input rows when it
+    returns one row per input row, else the output rows themselves."""
+    if inputs and len(out) == len(inputs[0]) and result.bad_positions is not None:
+        bad = np.zeros(len(out), dtype=bool)
+        bad[list(result.bad_positions)] = True
+        return inputs[0][bad], inputs[0][~bad]
+    internal = [c for c in (RULE_COL, REASON_COL) if c in result.bad.columns]
+    return result.bad.drop(columns=internal), result.good
+
+
+def _live_result(
+    g: Any, block: str, inputs: list[pd.DataFrame]
+) -> tuple[pd.DataFrame, ValidationResult] | None:
+    """The live version's output on ``inputs``, validated; None if it cannot run on them."""
+    try:
+        fn = g.version_fn(block, g.active_version(block))
+        spec = g.spec.block(block)
+        if spec.params and spec.load is None:
+            fn = functools.partial(fn, **spec.params)
+        out = fn(*(i.copy() for i in inputs))
+        return out, g.validator_for(block).validate(out)
+    except Exception:
+        return None
+
+
+def _earlier_rows(
+    g: Any, block: str, run_id: str
+) -> tuple[list[pd.DataFrame], pd.DataFrame, ValidationResult] | None:
+    """The last good run's inputs with what the live version makes of them. None for a
+    block that reads the source itself (only today's data can be loaded again) or that
+    merges rows."""
+    baseline = baseline_run(g, block, run_id)
+    if baseline is None or not g.spec.block(block).inputs:
+        return None
+    try:
+        inputs = failing_inputs(g, block, baseline.run_id)
+    except (GuardianError, OSError):
+        return None
+    live = _live_result(g, block, inputs)
+    if live is None or live[1].bad_positions is None or len(live[0]) != len(inputs[0]):
+        return None
+    return inputs, *live
+
+
+@dataclass(frozen=True)
+class NewData:
+    """What Guardian measured about data that the unchanged live version cannot read."""
+
+    renamed: tuple[tuple[str, str], ...]  # (old name, new name)
+    forms: tuple[NewForm, ...]
+    columns: tuple[str, ...]  # of the block's first input
+    redactor: Redactor
+
+    @property
+    def lines(self) -> list[str]:
+        renamed = [
+            f"The column `{old}` is gone and `{new}` is new. Its values look like the ones "
+            f"`{old}` had."
+            for old, new in self.renamed
+        ]
+        return [self.redactor.text(t) for t in renamed + [f.describe() for f in self.forms]]
+
+    @property
+    def nothing_new(self) -> bool:
+        """The last good run rejected all of these values too, only fewer of them."""
+        return not self.renamed and all(f.rows_invalid_before == f.rows for f in self.forms)
+
+
+def new_data(g: Any, block: str, run_id: str) -> NewData | None:
+    """For a failure the code did not cause: which values the live version cannot read, or
+    which column was renamed. None if neither explains it."""
+    try:
+        inputs = failing_inputs(g, block, run_id)
+    except GuardianError:
+        return None
+    baseline = baseline_run(g, block, run_id)
+    before = g.snapshots.read(block, baseline.run_id) if baseline is not None else None
+    renamed: list[tuple[str, str]] = []
+    if before is not None and inputs and not g.spec.block(block).inputs:
+        before = before.drop(columns=[QUALITY_COL], errors="ignore")
+        renamed = renamed_columns(inputs[0], before)
+    forms: list[NewForm] = []
+    live = _live_result(g, block, inputs)
+    if live is not None and live[1].schema_error is None and len(live[1].bad):
+        earlier = _earlier_rows(g, block, run_id)
+        forms = new_forms(
+            *_by_input(inputs, *live),
+            reference=before,
+            redacted=redacted_columns(g.spec, block),
+            earlier=_by_input(*earlier) if earlier is not None else None,
+        )
+    if not renamed and not forms:
+        return None
+    columns = tuple(inputs[0].columns) if inputs else ()
+    return NewData(tuple(renamed), tuple(forms), columns, _redactor(g, block, *inputs))
+
+
+def _wrapper(source: str, live_name: str, name: str, new: NewData) -> str:
+    """A function to fill in: it changes only the columns in question and leaves the rest to
+    the live version. Empty when the live function's arguments or the columns do not fit."""
+    functions = [n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef)]
+    live = next((n for n in functions if n.name == live_name), None)
+    if live is None or live.args.vararg or live.args.kwarg:
+        return ""
+    positional = [a.arg for a in (*live.args.posonlyargs, *live.args.args)]
+    if not positional:
+        return ""
+    df = positional[0]
+    steps = []
+    for old, now in new.renamed:
+        steps += [
+            f"if {now!r} in {df}.columns:",
+            f"    if {old!r} in {df}.columns:  # rows quarantined before the change have it",
+            f"        {df}[{now!r}] = {df}.pop({old!r}).fillna({df}[{now!r}])",
+            f"    {df} = {df}.rename(columns={dict([(now, old)])!r})",
+        ]
+    for f in new.forms:
+        fresh = [e for e in f.examples if e not in f.invalid_before]
+        if f.column not in new.columns or f.all_the_same or f.rows_invalid_before == f.rows:
+            continue  # nothing to turn back: do not ask for it
+        turn = f"turn{len(steps) or ''}"  # another name for each column
+        steps += [
+            "",
+            f"def {turn}(value: str) -> str:",
+            f"    # Turn a new value ({', '.join(fresh)}) into the text it stands for",
+            f"    # (such as {', '.join(f.working) or 'none'}). Return any other text as it is.",
+            "    ...",
+            "",
+            f"{df}[{f.column!r}] = {df}[{f.column!r}].map(",
+            f"    lambda v: {turn}(v) if isinstance(v, str) else v",
+            ")",
+        ]
+    if not steps:
+        return ""
+    call = ", ".join([*positional, *(f"{a.arg}={a.arg}" for a in live.args.kwonlyargs)])
+    returns = f" -> {ast.unparse(live.returns)}" if live.returns else ""
+    body = [f"{df} = {df}.copy()", *steps, f"return {live_name}({call})"]
+    return "\n".join(
+        [
+            f"def {name}({ast.unparse(live.args)}){returns}:",
+            *(f"    {line}" if line else "" for line in body),
+        ]
+    )
+
+
+def new_data_hints(new: NewData, evidence_id: str, live_name: str, wrapper: str) -> str:
+    """The end of the request: what was measured, and how to write a fix that keeps
+    everything else."""
+    found = "\n".join(f"- {line}" for line in new.lines)
+    text = (
+        f"The code did not change, and `{live_name}` still handles every other row. Evidence "
+        f"{evidence_id} compares the rows that fail with the rows that work:\n{found}\n\n"
+    )
+    if new.nothing_new:
+        return text + (
+            "None of these values is a new form of valid data: the last good run rejected the same "
+            "ones, only fewer of them. Code cannot bring the lost information back, and must not "
+            "make it up. That is an upstream_note."
+        )
+    text += (
+        "If the values above still say what is needed, write a new_version that only turns them "
+        f"back into the form `{live_name}` already reads, and then returns `{live_name}(...)` on "
+        "the result. Do not copy or rewrite the rest of the function. Leave invalid values as they "
+        "are: they belong in quarantine. If the information itself is gone, no code can bring it "
+        "back: that is an upstream_note."
+    )
+    if wrapper:
+        text += f"\n\nFor a new_version, complete this function:\n\n{new.redactor.text(wrapper)}"
+    return text
+
+
+def _like(forms: list[NewForm]) -> str:
+    return "; ".join(f"`{f.column}` like {', '.join(f.examples)}" for f in forms)
+
+
+def _broken_rows(
+    g: Any, block: str, inputs: list[pd.DataFrame], out: pd.DataFrame, result: ValidationResult
+) -> str | None:
+    """How many rows that the live version handles now fail, and what they look like."""
+    live = _live_result(g, block, inputs)
+    if live is None or live[1].schema_error is not None or live[1].bad_positions is None:
+        return None
+    if result.bad_positions is None or not len(out) == len(live[0]) == len(inputs[0]):
+        return None
+    broken = sorted(set(result.bad_positions) - set(live[1].bad_positions))
+    if not broken:
+        return None
+    _, good = _by_input(inputs, out, result)
+    forms = new_forms(inputs[0].iloc[broken], good, redacted=redacted_columns(g.spec, block))
+    return (
+        f"It breaks {len(broken)} row(s) that the live version handles"
+        + (f": {_like(forms)}" if forms else "")
+        + "."
+    )
+
+
 def _validation_problems(
-    result: ValidationResult, out: pd.DataFrame, validator: Any, redactor: Redactor
+    result: ValidationResult,
+    out: pd.DataFrame,
+    validator: Any,
+    redactor: Redactor,
+    *,
+    inputs: list[pd.DataFrame] | None = None,
+    redacted: tuple[str, ...] = (),
 ) -> list[str]:
-    """Why ``out`` failed validation, most common rule first, with one example each."""
+    """Why ``out`` failed validation, most common rule first, with one example each, and
+    which input values the failing rows have in common."""
     if result.schema_error is not None:
         problems = [_cut_problem(redactor.text(result.schema_error))]
         if isinstance(validator, PanderaValidator):
@@ -701,7 +920,69 @@ def _validation_problems(
             f"{count} row(s) fail {redactor.text(str(rule))}, for example: "
             f"{_cut_problem(redactor.text(str(example)))}"
         )
+    if inputs and problems:
+        forms = new_forms(*_by_input(inputs, out, result), redacted=redacted)
+        problems += [
+            redactor.text("Still not handled: " + f.describe(working="Rows that pass"))
+            for f in forms
+        ]
     return problems
+
+
+def _accepted_invalid(
+    g: Any, block: str, run_id: str, call: Callable[..., pd.DataFrame]
+) -> str | None:
+    """Rows of the last good run that were rejected as invalid and that the candidate now
+    accepts. Those are not data in a new form, so it must be guessing what they mean."""
+    earlier = _earlier_rows(g, block, run_id)
+    if earlier is None:
+        return None
+    inputs, _, live = earlier
+    try:
+        out = call(*(i.copy() for i in inputs))
+        result = g.validator_for(block).validate(out)
+    except Exception:  # it has to run on today's data; the last good run's only tells more
+        return None
+    if result.schema_error or result.bad_positions is None or len(out) != len(inputs[0]):
+        return None
+    accepted = sorted(set(live.bad_positions or ()) - set(result.bad_positions))
+    if not accepted:
+        return None
+    _, good = _by_input(inputs, out, live)
+    forms = new_forms(inputs[0].iloc[accepted], good, redacted=redacted_columns(g.spec, block))
+    return (
+        f"It accepts {len(accepted)} row(s) that the last good run rejected as invalid"
+        + (f": {_like(forms)}" if forms else "")
+        + ". Those are not a new form, and what they mean must not be guessed. Leave such values "
+        "as they are, so that the rows stay in quarantine."
+    )
+
+
+def _value(value: Any) -> str:
+    """Text in quotes, anything else with its type: ``'68.39'`` or ``68.39 (float)``."""
+    if isinstance(value, str):
+        return repr(value[:60])
+    return "missing" if pd.isna(value) else f"{str(value)[:60]} ({type(value).__name__})"
+
+
+def _changed_values(
+    before: pd.DataFrame, after: pd.DataFrame, key: list[str], columns: Sequence[str], hidden: Any
+) -> str:
+    """What became of the values that should have stayed: ``"`quantity`: '2 ' became '2'"``."""
+    a, b = before.set_index(key), after.set_index(key)
+    common = a.index.intersection(b.index)
+    found = []
+    for column in [c for c in columns if c in a and c in b][:3]:
+        old, new = (f.loc[common, column].astype(object) for f in (a, b))
+        differs = ~((old == new) | (old.isna() & new.isna())).astype(bool)
+        pairs = dict.fromkeys(
+            f"{_value(x)} became {_value(y)}"
+            for x, y in zip(old[differs], new[differs], strict=True)
+        )
+        if pairs:
+            shown = [f"{REDACTED} became another value"] if column in hidden else list(pairs)[:3]
+            found.append(f"`{column}`: {', '.join(shown)}")
+    return "; ".join(found)
 
 
 def _undone_rows(g: Any, block: str, inputs: list[pd.DataFrame], good: pd.DataFrame) -> str | None:
@@ -725,11 +1006,14 @@ def _undone_rows(g: Any, block: str, inputs: list[pd.DataFrame], good: pd.DataFr
         return None
     if not cmp.removed and not cmp.changed:
         return None
+    hidden = redacted_columns(g.spec, block)
+    examples = _changed_values(kept, good, key, cmp.changed_columns, hidden)
     return (
         f"Of the {len(kept)} rows the live version already handles, the new version loses "
         f"{cmp.removed} and changes {cmp.changed}"
         + (f" (columns: {', '.join(cmp.changed_columns)})" if cmp.changed_columns else "")
-        + ". It must leave them as they are."
+        + (f". {examples}" if examples else "")
+        + ". It must leave them exactly as they are."
     )
 
 
@@ -775,9 +1059,7 @@ def check_new_version(
     try:
         inputs = failing_inputs(g, block, run_id)
         call = functools.partial(fn, **spec.params) if spec.params and spec.load is None else fn
-        out = call(*(i.copy() for i in inputs))
-        if not isinstance(out, pd.DataFrame):
-            raise TypeError(f"returned {type(out).__name__}, not a DataFrame")
+        out = require_table(call(*(i.copy() for i in inputs)), "it")
     except Exception as exc:
         error = _cut_problem(_redactor(g, block, *inputs).text(f"{type(exc).__name__}: {exc}"))
         return ShadowCheck(
@@ -788,16 +1070,32 @@ def check_new_version(
         )
     redactor = _redactor(g, block, *inputs, out)
     validator = g.validator_for(block)
-    result = validator.validate(out)
+    result = storable(validator.validate(out), out)
     n, bad = len(out), len(result.bad)
     pass_rate = (n - bad) / n if n and result.schema_error is None else 0.0
     assert policy.min_pass_rate is not None
     passed = result.schema_error is None and n > 0 and pass_rate >= policy.min_pass_rate
     problems: list[str] = []
     if not passed:
-        problems = _validation_problems(result, out, validator, redactor)
+        problems = _validation_problems(
+            result,
+            out,
+            validator,
+            redactor,
+            inputs=inputs,
+            redacted=redacted_columns(g.spec, block),
+        )
+        if keep_good_rows and (broken := _broken_rows(g, block, inputs, out, result)):
+            problems.insert(0, redactor.text(broken))
+        if result.schema_error is None and n:
+            problems.append(
+                f"{pass_rate:.1%} of the rows pass; at least {policy.min_pass_rate:.1%} must. Rows "
+                "that are truly invalid can stay in quarantine: never drop them."
+            )
     elif keep_good_rows and (undone := _undone_rows(g, block, inputs, result.good)):
-        passed, problems = False, [undone]
+        passed, problems = False, [redactor.text(undone)]
+    if keep_good_rows and (guessed := _accepted_invalid(g, block, run_id, call)):
+        passed, problems = False, [redactor.text(guessed), *problems]
     outcome = "PASS" if passed else f"fails ({problems[0] if problems else 'no rows'})"
     rows = [
         ("outcome", live_label, outcome),
@@ -1160,6 +1458,27 @@ def fix_context(
     return context
 
 
+def with_new_data(
+    g: Any, bundle: EvidenceBundle, diagnosis: Diagnosis, context: Mapping[str, Any], repo: Path
+) -> tuple[EvidenceBundle, str, str]:
+    """What a request for a fix adds when the data changed: the bundle with the measured
+    differences, the instructions (``new_data_hints``) and the function to complete."""
+    if diagnosis.root_cause == "code_bug":
+        return bundle, "", ""
+    new = new_data(g, bundle.block, bundle.run_id)
+    if new is None:
+        return bundle, "", ""
+    bundle = bundle.with_item(
+        "new_data",
+        "values or columns the block cannot read, next to what it can read",
+        {"measured": new.lines},
+    )
+    module, _, live_name = context["live_function"].partition(":")
+    source = _read(repo / module_file(module, repo))
+    wrapper = _wrapper(source, live_name, context["suggested_function_name"], new)
+    return bundle, new_data_hints(new, bundle.ids[-1], live_name, wrapper), wrapper
+
+
 def propose(
     g: Any,
     block: str,
@@ -1205,17 +1524,23 @@ def propose(
     live = g.active_version(block)
     live_ref = file_block.version_ref(live if live in file_block.versions else None)
     context = fix_context(file_block, file_spec, live_ref, repo_root)
+    live_name = live_ref.partition(":")[2]
+    bundle, hints, wrapper = with_new_data(g, bundle, diagnosis, context, repo_root)
     n = 1
     while f"fix{n}" in file_block.versions:
         n += 1
     version = f"fix{n}"
 
-    def check(plan: FixPlan) -> None:
+    def check(plan: FixPlan) -> FixPlan:
         if plan.action == "upstream_note":
-            return
+            return plan
         target = _target_module(plan, file_block, file_spec, live_ref)
         source = _read(repo_root / module_file(target, repo_root))
         kind = "schema" if plan.action == "schema_update" else "function"
+        if kind == "function":
+            code = without_clashes(source, plan.code, plan.name, live_name)
+            code = with_imports(source, code)
+            plan = dataclasses.replace(plan, code=code)
         append_definition(source, plan.code, plan.name, kind=kind)
         if plan.action == "adapter_update":
             dependent = (
@@ -1225,13 +1550,21 @@ def propose(
                 raise ResponseError(
                     f"{plan.dependent!r} has no fallback edge standing in for {block!r}"
                 )
+        return plan
 
     failed: list[str] = []
     seen: set[str] = set()
     last: Proposal | None = None  # the previous fix, which failed its checks
     for tries in range(1, MAX_FIX_TRIES + 1):
         plan, rejection, attempts = request_fix(
-            bundle, diagnosis, context, client, key=f"{key}:fix", check=check, failed=failed
+            bundle,
+            diagnosis,
+            context,
+            client,
+            key=f"{key}:fix",
+            check=check,
+            failed=failed,
+            hints=hints,
         )
         if last is not None:  # each try is recorded on its own
             attempts += last.attempts
@@ -1272,7 +1605,7 @@ def propose(
         )
         if proposal.status != FAILED:
             break
-        failed.append(_failed_fix(g, proposal, plan))
+        failed.append(_failed_fix(g, proposal, plan, call=live_name if wrapper else ""))
         last = proposal
     return proposal
 
@@ -1299,13 +1632,22 @@ def _record_note(
     return proposal
 
 
-def _failed_fix(g: Any, proposal: Proposal, plan: FixPlan) -> str:
+def _calls(code: str, name: str) -> bool:
+    return any(
+        isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == name
+        for n in ast.walk(ast.parse(code))
+    )
+
+
+def _failed_fix(g: Any, proposal: Proposal, plan: FixPlan, call: str = "") -> str:
     """What the model is told about a fix that failed: its code and what went wrong.
 
     The unit tests' output is reduced to the first line of each error, or to its type
     when the pipeline redacts columns: it can quote the tests' own rows, whose values
     Guardian does not know. The shadow run's messages say more anyway, and redacted
     columns are masked here like everywhere else in a prompt.
+
+    ``call``: the live function that the request asked the fix to build on, if it did.
     """
     frames: list[pd.DataFrame | None] = []
     with contextlib.suppress(GuardianError):
@@ -1323,6 +1665,13 @@ def _failed_fix(g: Any, proposal: Proposal, plan: FixPlan) -> str:
             else r
             for r in reasons
         ]
+    # The shadow run says which rows fail and why; a unit test only that something does.
+    reasons.sort(key=lambda r: r.startswith("unit tests failed"))
+    if call and plan.action == "new_version" and not _calls(plan.code, call):
+        reasons.append(
+            f"it repeats what `{call}` does instead of calling it. Complete the function given "
+            "above: change only the new values there, and let it do the rest"
+        )
     problems = "\n".join(f"- {redactor.text(r)}" for r in reasons)
     return (
         f"<failed_fix action={plan.action!r} name={plan.name!r}>\n{plan.code.strip()}\n"

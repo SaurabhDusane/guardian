@@ -258,8 +258,9 @@ def test_the_model_gets_three_fixes_at_most(tmp_path, project_repo) -> None:
 def test_new_data_can_get_a_new_version_that_leaves_handled_rows_alone(
     tmp_path, project_repo
 ) -> None:
-    """Half the ids arrive in a form the source block rejects. The first fix repairs them
-    but also alters rows that already passed, so it is sent back; the second does not."""
+    """Half the ids arrive in a form the source block rejects. The first fix does not build
+    on the live version and the second also alters rows that already passed, so both are
+    sent back; the third repairs the ids and nothing else."""
     block = representative(SPEC, "source")
     root = tmp_path / "g"
     run(root, SPEC, "r1")
@@ -272,14 +273,18 @@ def test_new_data_can_get_a_new_version_that_leaves_handled_rows_alone(
         f"    out[{key!r}] = out[{key!r}].str.removeprefix('NEW-')\n"
     )
     fixes = [
+        fix_answer("new_version", f"{fn}_ids", f"def {fn}_ids(df):\n    return df.head(0)\n"),
         fix_answer("new_version", f"{fn}_ids", f"{code}    out[{other!r}] = 'x'\n    return out\n"),
         fix_answer("new_version", f"{fn}_ids", f"{code}    return out\n"),
     ]
     client = FakeClient({f"{block}/r2": answer("upstream_data_drift"), f"{block}/r2:fix": fixes})
     p = do_propose(root, block, client, project_repo, spec=spec)
-    assert p.status == READY and p.tries == 2, p.reasons
-    told = [c.prompt for c in client.calls if c.key.endswith(":fix")][1]
-    assert "rows the live version already handles" in told and f"columns: {other}" in told
+    assert p.status == READY and p.tries == 3, p.reasons
+    told = [c.prompt for c in client.calls if c.key.endswith(":fix")]
+    assert f"it repeats what `{fn}` does instead of calling it" in told[1]
+    last = told[2][len(told[1]) :]
+    assert "rows the live version already handles" in last and f"columns: {other}" in last
+    assert f"`{other}`: " in last and " became 'x'" in last and "it repeats" not in last
 
 
 def test_relevant_source_keeps_the_function_and_what_it_uses() -> None:
@@ -313,8 +318,9 @@ def test_rejected_plans(tmp_path, project_repo) -> None:
             "not allowed for root cause 'code_bug'",
             2,
         ),
-        # citing evidence that does not exist: rejected at once
-        (answer("code_bug"), [revert_fix(SPEC, block, ("E999",)), good], REJECTED, "E999", 1),
+        # citing evidence that does not exist, twice; once is asked again
+        (answer("code_bug"), [revert_fix(SPEC, block, ("E999",))] * 2, REJECTED, "E999", 2),
+        (answer("code_bug"), [revert_fix(SPEC, block, ("E999",)), good], READY, None, 2),
         # rebinding the live function (an in-place edit) is refused, the retry is fine
         (answer("code_bug"), [rebinding, good], READY, None, 2),
     ]

@@ -1,5 +1,6 @@
 """Fill in the README's failure-test, Results and agent-eval tables from
-bench/failures.json, bench/results.json and bench/agent_eval.json (no hand-typed numbers).
+bench/failures.json, bench/results.json and bench/agent_eval.json, next to the earlier scores
+in bench/agent_eval_before.json (no hand-typed numbers).
 
     uv run python bench/update_readme.py            # rewrite the tables in README.md
     uv run python bench/update_readme.py --check    # exit 1 if the README is out of date
@@ -18,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -449,6 +451,11 @@ def render_failures_md(data: dict[str, Any]) -> str:
 # ---------------------------------------------------------------- agent eval
 
 
+def _left_alone(new: dict[str, Any]) -> list[int]:
+    """Lost-data cases left alone, over every set of cases."""
+    return [sum(n) for n in zip(*(s["left_alone"] for s in new["by_set"].values()), strict=True)]
+
+
 def _frac(pair: list[int] | tuple[int, int]) -> str:
     c, n = pair
     return f"{100 * c / n:.1f}% ({c}/{n})" if n else "n/a"
@@ -467,10 +474,16 @@ def _usage_cell(section: dict[str, Any]) -> str:
     return f"{tokens}, cost unknown (no prices)"
 
 
-def agent_table(report: dict[str, Any]) -> str:
-    """The README's agent-eval table, from bench/agent_eval.json."""
+def agent_table(report: dict[str, Any], before: dict[str, Any] | None = None) -> str:
+    """The README's agent-eval table, from bench/agent_eval.json. ``before``
+    (bench/agent_eval_before.json) has the scores from before the agent was improved."""
     lines = ["| Measurement | Result |", "|---|---|"]
     notes = []
+
+    def was(section: str, score: Callable[[dict[str, Any]], Sequence[int]]) -> str:
+        old = (before or {}).get(section)
+        return ", before: {}/{}".format(*score(old)) if old else ""
+
     diag = report.get("diagnose")
     if diag:
         m = diag["meta"]
@@ -479,7 +492,10 @@ def agent_table(report: dict[str, Any]) -> str:
             f"`{(m.get('git_commit') or 'unknown')[:10]}`, {diag['cases']} cases x "
             f"{diag['repeats']} repeat(s)."
         )
-        lines.append(f"| Diagnosis accuracy | **{_frac([diag['correct'], diag['answers']])}** |")
+        lines.append(
+            f"| Diagnosis accuracy | **{_frac([diag['correct'], diag['answers']])}**"
+            f"{was('diagnose', lambda r: (r['correct'], r['answers']))} |"
+        )
         if diag.get("rule_correct") is not None:
             lines.append(
                 f"| The same cases by a rule on two measured facts, no model | "
@@ -512,12 +528,14 @@ def agent_table(report: dict[str, Any]) -> str:
         )
         lines.append(
             f"| Fix success (passes shadow promotion) | "
-            f"**{_frac([fix['promoted'], fix['attempts']])}** |"
+            f"**{_frac([fix['promoted'], fix['attempts']])}**"
+            f"{was('propose', lambda r: (r['promoted'], r['attempts']))} |"
         )
         if fix.get("exact"):
             lines.append(
                 f"| Fixes that give exactly the original code's output | "
-                f"{_frac([fix['exact'][0], fix['attempts']])} |"
+                f"{_frac([fix['exact'][0], fix['attempts']])}"
+                f"{was('propose', lambda r: r['exact'])} |"
             )
         if fix.get("after_a_failed_try"):
             lines.append(
@@ -536,8 +554,24 @@ def agent_table(report: dict[str, Any]) -> str:
             f"`{(m.get('git_commit') or 'unknown')[:10]}`, {new['cases']} cases x "
             f"{new['repeats']} repeat(s), dry run."
         )
-        lines.append(f"| New formats fixed, with the exact output | **{_frac(new['fixed'])}** |")
-        lines.append(f"| Lost data left alone | {_frac(new['left_alone'])} |")
+        sets = new.get("by_set", {})
+        if len(sets) < 2:
+            lines.append(
+                f"| New formats fixed, with the exact output | **{_frac(new['fixed'])}** |"
+            )
+        else:  # never added up: only the unseen cases say how well the agent does
+
+            def row(number: str, what: str, bold: str = "") -> str:
+                old = was("propose_new_data", lambda r: r["by_set"][number]["fixed"])
+                score = f"{bold}{_frac(sets[number]['fixed'])}{bold}{old}"
+                return f"| New formats fixed, with the exact output: {what} | {score} |"
+
+            lines.append(row("2", "set 2, kept for scoring", "**"))
+            lines.append(row("1", "set 1, which the agent was improved on"))
+        lines.append(
+            f"| Lost data left alone | {_frac(new['left_alone'])}"
+            f"{was('propose_new_data', _left_alone)} |"
+        )
         if new.get("failures"):
             reasons = "; ".join(f"{k}: {v}" for k, v in new["failures"].items())
             lines.append(f"| New data: failure reasons | {reasons} |")
@@ -546,12 +580,14 @@ def agent_table(report: dict[str, Any]) -> str:
     return " ".join(notes) + (f" {note}" if note else "") + "\n\n" + "\n".join(lines)
 
 
-def render_agent_block(report: dict[str, Any]) -> str:
-    return f"{AGENT_START}\n{agent_table(report)}\n{AGENT_END}"
+def render_agent_block(report: dict[str, Any], before: dict[str, Any] | None = None) -> str:
+    return f"{AGENT_START}\n{agent_table(report, before)}\n{AGENT_END}"
 
 
-def update_agent_readme(readme: str, report: dict[str, Any]) -> str:
-    return replace_block(readme, AGENT_START, AGENT_END, render_agent_block(report))
+def update_agent_readme(
+    readme: str, report: dict[str, Any], before: dict[str, Any] | None = None
+) -> str:
+    return replace_block(readme, AGENT_START, AGENT_END, render_agent_block(report, before))
 
 
 def not_real(report: dict[str, Any]) -> list[str]:
@@ -612,14 +648,16 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{args.readme} has no {FAILURES_START} section; skipped {failures}")
     if agent is not None:
         report = json.loads(agent.read_text(encoding="utf-8"))
-        fake = not_real(report)
+        earlier = agent.with_name(f"{agent.stem}_before.json")
+        before = json.loads(earlier.read_text(encoding="utf-8")) if earlier.exists() else {}
+        fake = sorted({*not_real(report), *not_real(before)})
         if fake and not args.allow_partial:
             parser.error(
                 f"{agent}: section(s) {fake} were not produced by a real model "
                 "(run `guardian eval ... --real`, or --allow-partial to override)"
             )
         if AGENT_START in updated or agent_given:
-            updated = update_agent_readme(updated, report)
+            updated = update_agent_readme(updated, report, before)
         else:
             print(f"{args.readme} has no {AGENT_START} section; skipped {agent}")
     if args.check:
