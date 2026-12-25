@@ -202,7 +202,8 @@ both runners.
 
 1. Validate `df` against the block's Pandera schema. Rows are split into good and bad,
    and each bad row gets a `rule_name` and a `reason`. A frame-level failure (a missing
-   column, a frame-wide check) is a *schema-level* failure.
+   column, a frame-wide check) is a *schema-level* failure. So are good rows that no
+   snapshot can hold, such as a column with both text and numbers.
 2. Bad rows go to quarantine with `block, run_id, rule_name, reason, ts, status`
    (`QUARANTINED`) and the original row as `payload_json`.
 3. If the bad-row fraction is at or below the block's `quarantine_threshold`, the good
@@ -212,8 +213,8 @@ both runners.
    becomes `DEGRADED` and the decision is **ROLLBACK**, so consumers keep reading the
    previous last-good snapshot. The rows that were still good are quarantined too
    (rule `rollback`) so nothing is lost.
-5. If the block function raises (or does not return a DataFrame), the result is
-   **ROLLBACK** with reason `crash`.
+5. If the block function raises (or does not return a DataFrame with unique column names),
+   the result is **ROLLBACK** with reason `crash`.
 
 **On a consumer's input: `resolve_input(block, upstream) -> DataRef`**
 

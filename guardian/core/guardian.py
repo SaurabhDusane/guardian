@@ -77,7 +77,10 @@ from guardian.core.validation import (
     PassthroughValidator,
     ValidationResult,
     Validator,
+    require_table,
     schema_failure,
+    storable,
+    why_unstorable,
 )
 from guardian.core.versions import Promotion, PromotionKind, PromotionState, VersionRegistry
 
@@ -355,9 +358,7 @@ class Guardian:
             if isinstance(item, BlockSkipped):
                 return BlockSkipped(item.reason, blocked=True)
         try:
-            out = self.block_fn(block)(*inputs)
-            if not isinstance(out, pd.DataFrame):
-                raise TypeError(f"block {block!r} returned {type(out).__name__}, not DataFrame")
+            out = require_table(self.block_fn(block)(*inputs), f"block {block!r}")
         except Exception as exc:
             return BlockCrash(exc)
         return out
@@ -475,7 +476,7 @@ class Guardian:
         validate_name(run_id, "run_id")
         total = len(df)
         try:
-            result = self.validator_for(block).validate(df)
+            result = storable(self.validator_for(block).validate(df), df)
         except Exception as exc:
             result = schema_failure(df, f"validator raised {type(exc).__name__}: {exc}")
 
@@ -830,10 +831,9 @@ class Guardian:
             frame = restore_dtypes(frame, dict(base.dtypes))
 
         try:
-            out = self.version_fn(block, version)(frame)
-            if not isinstance(out, pd.DataFrame):
-                raise TypeError(f"block {block!r} returned {type(out).__name__}, not DataFrame")
-            result = self.validator_for(block).validate(out[out.index.isin(ids)])
+            out = require_table(self.version_fn(block, version)(frame), f"block {block!r}")
+            out = out[out.index.isin(ids)]
+            result = storable(self.validator_for(block).validate(out), out)
         except Exception as exc:
             return self._replay_failed(block, run_id, len(ids), f"{type(exc).__name__}: {exc}")
         if result.schema_error is not None:
@@ -871,7 +871,12 @@ class Guardian:
                     pd.MultiIndex.from_frame(recovered[key])
                 )
                 parts.insert(0, base.loc[~replaced].reset_index(drop=True))
-            ref = self.snapshots.write(block, run_id, pd.concat(parts, ignore_index=True))
+            merged = pd.concat(parts, ignore_index=True)
+            if (problem := why_unstorable(merged)) is not None:  # each part alone was fine
+                return self._replay_failed(
+                    block, run_id, len(ids), f"with the last-good rows, {problem}"
+                )
+            ref = self.snapshots.write(block, run_id, merged)
             if promote:
                 self.snapshots.mark_last_good(block, run_id)
         else:
@@ -1032,10 +1037,8 @@ class Guardian:
         )
         notes: list[str] = []
         try:
-            out = self.version_fn(block, shadow.version)(*inputs)
-            if not isinstance(out, pd.DataFrame):
-                raise TypeError(f"returned {type(out).__name__}, not DataFrame")
-            result = self.validator_for(block).validate(out)
+            out = require_table(self.version_fn(block, shadow.version)(*inputs), "it")
+            result = storable(self.validator_for(block).validate(out), out)
         except Exception as exc:
             out, result = None, None
             notes.append(f"candidate crashed: {type(exc).__name__}: {exc}")

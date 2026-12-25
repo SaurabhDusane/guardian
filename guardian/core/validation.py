@@ -13,6 +13,7 @@ from typing import Any, Protocol, runtime_checkable
 
 import pandas as pd
 import pandera.pandas as pa
+import pyarrow
 from pandera.errors import SchemaError, SchemaErrors
 
 RULE_COL = "_guardian_rule"
@@ -46,6 +47,16 @@ class Validator(Protocol):
     def validate(self, df: pd.DataFrame) -> ValidationResult: ...
 
 
+def require_table(out: Any, who: str) -> pd.DataFrame:
+    """``out``, if it can be validated and stored: a DataFrame with unique column names."""
+    if not isinstance(out, pd.DataFrame):
+        raise TypeError(f"{who} returned {type(out).__name__}, not DataFrame")
+    if not out.columns.is_unique:
+        repeated = list(dict.fromkeys(out.columns[out.columns.duplicated()]))
+        raise ValueError(f"{who} returned more than one column named {repeated}")
+    return out
+
+
 def _with_rules(rows: pd.DataFrame, rules: list[str], reasons: list[str]) -> pd.DataFrame:
     out = rows.copy()
     out[RULE_COL] = pd.Series(rules, index=out.index, dtype=object)
@@ -61,6 +72,34 @@ def schema_failure(df: pd.DataFrame, message: str, rule: str = "schema") -> Vali
         schema_error=message,
         bad_positions=tuple(range(len(df))),
     )
+
+
+def why_unstorable(df: pd.DataFrame) -> str | None:
+    """Why ``df`` cannot be written as a snapshot, or None: a column of values that have no
+    common type, such as text and numbers. Only columns without a type of their own (and
+    the few types a snapshot has no room for) are tried, so typed data costs nothing."""
+    types = pd.api.types
+    for column, dtype in df.dtypes.items():
+        if not (
+            types.is_object_dtype(dtype)
+            or types.is_complex_dtype(dtype)
+            or isinstance(dtype, pd.CategoricalDtype)
+        ):
+            continue
+        try:
+            pyarrow.array(df[column], from_pandas=True)
+        except pyarrow.ArrowException:
+            kinds = sorted({type(v).__name__ for v in df[column].dropna()})
+            return f"column {column!r} cannot be stored: it holds {' and '.join(kinds)} values"
+    return None
+
+
+def storable(result: ValidationResult, df: pd.DataFrame) -> ValidationResult:
+    """``result`` of validating ``df``, or a schema failure if the rows that passed cannot be
+    stored. Rows that are quarantined anyway may hold anything."""
+    if result.schema_error is None and (problem := why_unstorable(result.good)) is not None:
+        return schema_failure(df, problem)
+    return result
 
 
 class PassthroughValidator:
