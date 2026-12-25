@@ -109,14 +109,14 @@
     "median_latency_s": 302.3332,
     "meta": {
       "cases": 32,
-      "date": "2026-12-25T07:35:31+00:00",
+      "date": "2026-12-25T07:46:15+00:00",
       "filters": {
         "blocks": [],
         "faults": [],
         "max_cases": null,
         "roles": []
       },
-      "git_commit": "655937a8d4b62abefdf403816cca3b5fbb021f80",
+      "git_commit": "b2dff8eb692ff8bd225c2566869c620807b0e19d",
       "git_dirty": false,
       "llm": {
         "max_tokens": 4096,
@@ -956,7 +956,7 @@
     "median_latency_s": 792.7472,
     "meta": {
       "cases": 8,
-      "date": "2026-12-25T07:35:23+00:00",
+      "date": "2026-12-25T07:47:16+00:00",
       "filters": {
         "blocks": [],
         "faults": [
@@ -965,7 +965,7 @@
         "max_cases": null,
         "roles": []
       },
-      "git_commit": "655937a8d4b62abefdf403816cca3b5fbb021f80",
+      "git_commit": "b2dff8eb692ff8bd225c2566869c620807b0e19d",
       "git_dirty": false,
       "llm": {
         "max_tokens": 4096,
@@ -1240,7 +1240,7 @@
     "median_latency_s": 711.5141,
     "meta": {
       "cases": 20,
-      "date": "2026-12-25T07:35:35+00:00",
+      "date": "2026-12-25T07:47:28+00:00",
       "filters": {
         "blocks": [],
         "faults": [
@@ -1249,7 +1249,7 @@
         "max_cases": null,
         "roles": []
       },
-      "git_commit": "655937a8d4b62abefdf403816cca3b5fbb021f80",
+      "git_commit": "b2dff8eb692ff8bd225c2566869c620807b0e19d",
       "git_dirty": false,
       "llm": {
         "max_tokens": 4096,

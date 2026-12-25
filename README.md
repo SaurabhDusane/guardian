@@ -1120,7 +1120,7 @@ check:
 the agent before the work on that kind of failure, from `bench/agent_eval_before.json`.
 
 <!-- agent-eval:start -->
-Diagnosis: model `qwen3.5:4b` (Ollama, thinking off), 2026-12-25, commit `655937a8d4`, 32 cases x 1 repeat(s). Fixes: model `qwen3.5:4b` (Ollama, thinking off), 2026-12-25, commit `655937a8d4`, 8 code_bug cases x 1 repeat(s), dry run. New data: model `qwen3.5:4b` (Ollama, thinking off), 2026-12-25, commit `655937a8d4`, 20 cases x 1 repeat(s), dry run. All numbers come from synthetic faults injected into the demo pipeline's generated data (one fault type per case, labeled by construction), not from real incidents.
+Diagnosis: model `qwen3.5:4b` (Ollama, thinking off), 2026-12-25, commit `b2dff8eb69`, 32 cases x 1 repeat(s). Fixes: model `qwen3.5:4b` (Ollama, thinking off), 2026-12-25, commit `b2dff8eb69`, 8 code_bug cases x 1 repeat(s), dry run. New data: model `qwen3.5:4b` (Ollama, thinking off), 2026-12-25, commit `b2dff8eb69`, 20 cases x 1 repeat(s), dry run. All numbers come from synthetic faults injected into the demo pipeline's generated data (one fault type per case, labeled by construction), not from real incidents.
 
 | Measurement | Result |
 |---|---|

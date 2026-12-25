@@ -8,7 +8,7 @@ Written by `guardian eval diagnose` and `guardian eval propose` (each command re
 
 Model: `qwen3.5:4b` (real model) (Ollama, thinking off).
 
-Date: 2026-12-25T07:35:31+00:00. Git commit: `655937a8d4b6`. Cases: 32 x 1 repeat(s), seed 0.
+Date: 2026-12-25T07:46:15+00:00. Git commit: `b2dff8eb692f`. Cases: 32 x 1 repeat(s), seed 0.
 
 | metric | value |
 |---|---|
@@ -107,7 +107,7 @@ Accuracy by the model's stated confidence, over accepted answers.
 
 Model: `qwen3.5:4b` (real model) (Ollama, thinking off).
 
-Date: 2026-12-25T07:35:23+00:00. Git commit: `655937a8d4b6`. Cases: 8 x 1 repeat(s), seed 0, filters {"faults": ["code_bug"]}.
+Date: 2026-12-25T07:47:16+00:00. Git commit: `b2dff8eb692f`. Cases: 8 x 1 repeat(s), seed 0, filters {"faults": ["code_bug"]}.
 
 Code_bug cases only, always in dry-run mode (GitHub is never touched). A fix
 succeeds when the agent's proposed version passes its unit tests and a shadow
@@ -153,7 +153,7 @@ while the buggy version is still live.
 
 Model: `qwen3.5:4b` (real model) (Ollama, thinking off).
 
-Date: 2026-12-25T07:35:35+00:00. Git commit: `655937a8d4b6`. Cases: 20 x 1 repeat(s), seed 0, filters {"faults": ["new_data"]}.
+Date: 2026-12-25T07:47:28+00:00. Git commit: `b2dff8eb692f`. Cases: 20 x 1 repeat(s), seed 0, filters {"faults": ["new_data"]}.
 
 No code changed: the source starts sending half its rows in a form the pipeline
 has never seen, so there is no earlier version to restore. A fix succeeds when it
