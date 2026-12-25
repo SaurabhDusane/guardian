@@ -8,7 +8,7 @@ Written by `guardian eval diagnose` and `guardian eval propose` (each command re
 
 Model: `qwen3.5:4b` (real model) (Ollama, thinking off).
 
-Date: 2026-12-24T21:36:10+00:00. Git commit: `1f222e642485`. Cases: 32 x 1 repeat(s), seed 0.
+Date: 2026-12-25T07:35:31+00:00. Git commit: `655937a8d4b6`. Cases: 32 x 1 repeat(s), seed 0.
 
 | metric | value |
 |---|---|
@@ -18,19 +18,19 @@ Date: 2026-12-24T21:36:10+00:00. Git commit: `1f222e642485`. Cases: 32 x 1 repea
 | answers questioned / changed | 2 / 2 |
 | expected calibration error | 0.0338 |
 | median latency per case | 302.3332 s |
-| LLM calls | 34 (33 served from the cache) |
+| LLM calls | 34 (34 served from the cache) |
 | tokens in / out | 358,196 / 9,429 |
-| tokens paid in this run | 8,943 / 256 |
+| tokens paid in this run | 0 / 0 |
 | cost | unknown (no prices configured) |
 
 ## By fault type
 
 | fault | expected | accuracy |
 |---|---|---|
-| schema_drift | schema_change | 100.0% (8/8) |
+| code_bug | code_bug | 100.0% (8/8) |
 | corrupt_rows | upstream_data_drift | 100.0% (8/8) |
 | null_burst | upstream_data_drift | 100.0% (8/8) |
-| code_bug | code_bug | 100.0% (8/8) |
+| schema_drift | schema_change | 100.0% (8/8) |
 
 ## By DAG role
 
@@ -38,12 +38,12 @@ A case counts under every role of its block.
 
 | role | accuracy |
 |---|---|
-| source | 100.0% (4/4) |
-| leaf | 100.0% (8/8) |
 | fallback_protected | 100.0% (4/4) |
-| unprotected | 100.0% (20/20) |
 | fallback_source | 100.0% (4/4) |
+| leaf | 100.0% (8/8) |
 | multi_dependent | 100.0% (4/4) |
+| source | 100.0% (4/4) |
+| unprotected | 100.0% (20/20) |
 
 ## Confusion matrix
 
@@ -74,7 +74,7 @@ Accuracy by the model's stated confidence, over accepted answers.
 | b1_ingest:corrupt_rows | 0 | ROLLBACK | upstream_data_drift | upstream_data_drift | 0.90 | accepted | valid | 212.31 | 7,401 / 309 (cached) |
 | b1_ingest:null_burst | 0 | ROLLBACK | upstream_data_drift | upstream_data_drift | 0.95 | accepted | valid | 188.14 | 6,920 / 253 (cached) |
 | b1_ingest:code_bug | 0 | ROLLBACK | code_bug | code_bug | 1.00 | accepted | valid | 184.52 | 7,849 / 179 (cached) |
-| b2_parse:schema_drift | 0 | ROLLBACK | schema_change | schema_change | 0.95 | accepted | valid | 506.14 | 17,770 / 669 |
+| b2_parse:schema_drift | 0 | ROLLBACK | schema_change | schema_change | 0.95 | accepted | valid | 506.14 | 17,770 / 669 (cached) |
 | b2_parse:corrupt_rows | 0 | ROLLBACK | upstream_data_drift | upstream_data_drift | 0.92 | accepted | valid | 319.33 | 11,298 / 325 (cached) |
 | b2_parse:null_burst | 0 | ROLLBACK | upstream_data_drift | upstream_data_drift | 0.95 | accepted | valid | 361.76 | 12,179 / 332 (cached) |
 | b2_parse:code_bug | 0 | ROLLBACK | code_bug | code_bug | 0.95 | accepted | valid | 351.77 | 10,188 / 222 (cached) |
@@ -107,7 +107,7 @@ Accuracy by the model's stated confidence, over accepted answers.
 
 Model: `qwen3.5:4b` (real model) (Ollama, thinking off).
 
-Date: 2026-12-24T21:35:26+00:00. Git commit: `1f222e642485`. Cases: 8 x 1 repeat(s), seed 0, filters {"faults": ["code_bug"]}.
+Date: 2026-12-25T07:35:23+00:00. Git commit: `655937a8d4b6`. Cases: 8 x 1 repeat(s), seed 0, filters {"faults": ["code_bug"]}.
 
 Code_bug cases only, always in dry-run mode (GitHub is never touched). A fix
 succeeds when the agent's proposed version passes its unit tests and a shadow
@@ -120,8 +120,8 @@ while the buggy version is still live.
 | exact output of the original code | 100.0% (8/8) |
 | promoted after an earlier fix failed its checks | 0 |
 | median latency per case | 792.7472 s |
-| LLM calls | 18 (18 served from the cache) |
-| tokens in / out | 231,144 / 4,840 |
+| LLM calls | 17 (17 served from the cache) |
+| tokens in / out | 221,304 / 4,598 |
 | tokens paid in this run | 0 / 0 |
 | cost | unknown (no prices configured) |
 
@@ -153,7 +153,7 @@ while the buggy version is still live.
 
 Model: `qwen3.5:4b` (real model) (Ollama, thinking off).
 
-Date: 2026-12-24T21:23:38+00:00. Git commit: `1f222e642485`. Cases: 10 x 1 repeat(s), seed 0, filters {"faults": ["new_data"]}.
+Date: 2026-12-25T07:35:35+00:00. Git commit: `655937a8d4b6`. Cases: 20 x 1 repeat(s), seed 0, filters {"faults": ["new_data"]}.
 
 No code changed: the source starts sending half its rows in a form the pipeline
 has never seen, so there is no earlier version to restore. A fix succeeds when it
@@ -164,42 +164,50 @@ Always a dry run: GitHub is never touched.
 
 | metric | value |
 |---|---|
-| new formats fixed, with the exact output | 12.5% (1/8) |
-| lost data left alone | 100.0% (2/2) |
-| promoted after an earlier fix failed its checks | 0 |
-| median latency per case | 1097.0945 s |
-| LLM calls | 34 (33 served from the cache) |
-| tokens in / out | 420,411 / 20,562 |
-| tokens paid in this run | 15,042 / 186 |
+| set 1, whose failures the agent was improved on | 8/8 new formats fixed, with the exact output; 2/2 left alone |
+| set 2, kept for scoring | 7/8 new formats fixed, with the exact output; 2/2 left alone |
+| promoted after an earlier fix failed its checks | 6 |
+| median latency per case | 711.5141 s |
+| LLM calls | 57 (57 served from the cache) |
+| tokens in / out | 686,403 / 23,958 |
+| tokens paid in this run | 0 / 0 |
 | cost | unknown (no prices configured) |
 
 ## By DAG role
 
 | role | fix success |
 |---|---|
-| leaf | 0.0% (0/1) |
-| source | 50.0% (1/2) |
-| unprotected | 33.3% (3/9) |
+| leaf | 100.0% (2/2) |
+| source | 100.0% (4/4) |
+| unprotected | 94.4% (17/18) |
 
 ## Failure reasons
 
 | reason | cases |
 |---|---|
 | a note instead of a fix | 1 |
-| no usable fix plan | 2 |
-| unit tests failed | 4 |
 
 ## Cases
 
 | case | what changed | repeat | diagnosed | proposal | fixes checked | promoted | exact output | failure | reason |
 |---|---|---|---|---|---|---|---|---|---|
-| b1_ingest:prefixed_order_ids | "1042" becomes "ORD-1042" | 0 | upstream_data_drift | ready | 1 | yes | yes | - | promoted |
-| b1_ingest:renamed_column | the customer_id column is now called cust_id | 0 | unknown | rejected | 0 | no | - | no usable fix plan | no fix proposed: the diagnosis is accepted with root cause 'unknown' |
-| b2_parse:epoch_dates | dates arrive as milliseconds since 1970 | 0 | upstream_data_drift | failed | 3 | no | - | unit tests failed | unit tests failed: AssertionError: ('fix1',    order_id customer_id              order_ts  ... quantity_value             _guardian_rule                 .....            2.0  amount_value:not_nullable |
-| b2_parse:amounts_with_currency | "62.73" becomes "62.73 USD" | 0 | upstream_data_drift | failed | 3 | no | - | unit tests failed | unit tests failed: AssertionError: ('fix1',   order_id customer_id              order_ts  ... quantity_value             _guardian_rule                  .....            4.0  amount_value:not_nullable |
-| b2_parse:quantities_with_unit | "2" becomes "2 pcs" | 0 | upstream_data_drift | rejected | 0 | no | - | no usable fix plan | invalid fix plan after one retry: the code rebinds existing name(s) ['Any', '_number']; use new names |
-| b3_standardize:three_letter_countries | countries arrive as ISO codes such as DEU | 0 | upstream_data_drift | note | 0 | no | - | a note instead of a fix |  |
-| b3_standardize:currency_symbols | currencies arrive as symbols | 0 | upstream_data_drift | failed | 2 | no | - | unit tests failed | unit tests failed: AssertionError: ('fix1',   order_id customer_id              order_ts  ...          email_clean              _guardian_rule           ...er69@example.com   country_code:not_nullable |
-| b7_customers:long_customer_ids | "C0042" becomes "CUST-0042" | 0 | upstream_data_drift | failed | 3 | no | - | unit tests failed | unit tests failed: TypeError: DataFrame.groupby() got an unexpected keyword argument 'key'; shadow run did not pass: The new version crashed on the failing run's inputs: TypeError: DataFrame.groupby() |
+| b1_ingest:prefixed_order_ids | "1042" becomes "ORD-1042" | 0 | upstream_data_drift | ready | 2 | yes | yes | - | promoted |
+| b1_ingest:renamed_column | the customer_id column is now called cust_id | 0 | schema_change | ready | 1 | yes | yes | - | promoted |
+| b2_parse:epoch_dates | dates arrive as milliseconds since 1970 | 0 | upstream_data_drift | ready | 1 | yes | yes | - | promoted |
+| b2_parse:amounts_with_currency | "62.73" becomes "62.73 USD" | 0 | upstream_data_drift | ready | 1 | yes | yes | - | promoted |
+| b2_parse:quantities_with_unit | "2" becomes "2 pcs" | 0 | upstream_data_drift | ready | 2 | yes | yes | - | promoted |
+| b3_standardize:three_letter_countries | countries arrive as ISO codes such as DEU | 0 | upstream_data_drift | ready | 1 | yes | yes | - | promoted |
+| b3_standardize:currency_symbols | currencies arrive as symbols | 0 | upstream_data_drift | ready | 1 | yes | yes | - | promoted |
+| b7_customers:long_customer_ids | "C0042" becomes "CUST-0042" | 0 | upstream_data_drift | ready | 2 | yes | yes | - | promoted |
 | b2_parse:amounts_lost | amounts arrive as "N/A" (leave) | 0 | upstream_data_drift | note | 0 | no | - | - |  |
 | b3_standardize:countries_lost | countries arrive as "Unknown" (leave) | 0 | upstream_data_drift | note | 0 | no | - | - |  |
+| b1_ingest:order_ids_with_year | "1042" becomes "1042/2024" | 0 | upstream_data_drift | ready | 1 | yes | yes | - | promoted |
+| b1_ingest:renamed_amount | the amount column is now called order_amount | 0 | schema_change | ready | 1 | yes | yes | - | promoted |
+| b2_parse:dotted_dates | dates arrive as 25.02.2024 01.25.08 | 0 | upstream_data_drift | note | 0 | no | - | a note instead of a fix |  |
+| b2_parse:currency_before_amounts | "85.2" becomes "USD 85.2" | 0 | upstream_data_drift | ready | 2 | yes | yes | - | promoted |
+| b2_parse:quantities_in_words | "2" becomes "two" | 0 | upstream_data_drift | ready | 1 | yes | yes | - | promoted |
+| b3_standardize:currency_names | currencies arrive as names such as US Dollar | 0 | upstream_data_drift | ready | 2 | yes | yes | - | promoted |
+| b3_standardize:german_countries | countries arrive in German, such as Frankreich | 0 | upstream_data_drift | ready | 2 | yes | yes | - | promoted |
+| b7_customers:bare_customer_numbers | "C0042" becomes "42" | 0 | upstream_data_drift | ready | 1 | yes | yes | - | promoted |
+| b2_parse:dates_lost | dates arrive as "TBD" (leave) | 0 | upstream_data_drift | note | 0 | no | - | - |  |
+| b3_standardize:currencies_lost | currencies arrive as "???" (leave) | 0 | upstream_data_drift | note | 0 | no | - | - |  |

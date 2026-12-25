@@ -1116,14 +1116,15 @@ check:
 - the cache, the `--real` gate, dry-run counts and redaction.
 
 **Real-model results.** Filled in by `bench/update_readme.py` from
-`bench/agent_eval.json`. It refuses sections produced from recorded answers.
+`bench/agent_eval.json`. It refuses sections produced from recorded answers. "Before" is
+the agent before the work on that kind of failure, from `bench/agent_eval_before.json`.
 
 <!-- agent-eval:start -->
-Diagnosis: model `qwen3.5:4b` (Ollama, thinking off), 2026-12-24, commit `1f222e6424`, 32 cases x 1 repeat(s). Fixes: model `qwen3.5:4b` (Ollama, thinking off), 2026-12-24, commit `1f222e6424`, 8 code_bug cases x 1 repeat(s), dry run. New data: model `qwen3.5:4b` (Ollama, thinking off), 2026-12-24, commit `1f222e6424`, 10 cases x 1 repeat(s), dry run. All numbers come from synthetic faults injected into the demo pipeline's generated data (one fault type per case, labeled by construction), not from real incidents.
+Diagnosis: model `qwen3.5:4b` (Ollama, thinking off), 2026-12-25, commit `655937a8d4`, 32 cases x 1 repeat(s). Fixes: model `qwen3.5:4b` (Ollama, thinking off), 2026-12-25, commit `655937a8d4`, 8 code_bug cases x 1 repeat(s), dry run. New data: model `qwen3.5:4b` (Ollama, thinking off), 2026-12-25, commit `655937a8d4`, 20 cases x 1 repeat(s), dry run. All numbers come from synthetic faults injected into the demo pipeline's generated data (one fault type per case, labeled by construction), not from real incidents.
 
 | Measurement | Result |
 |---|---|
-| Diagnosis accuracy | **100.0% (32/32)** |
+| Diagnosis accuracy | **100.0% (32/32)**, before: 30/32 |
 | The same cases by a rule on two measured facts, no model | 100.0% (32/32) |
 | Accuracy on code_bug faults | 100.0% (8/8) |
 | Accuracy on corrupt_rows faults | 100.0% (8/8) |
@@ -1133,13 +1134,14 @@ Diagnosis: model `qwen3.5:4b` (Ollama, thinking off), 2026-12-24, commit `1f222e
 | Expected calibration error | 0.034 |
 | Diagnosis: median latency per case | 302.3332 s |
 | Diagnosis: tokens and cost | 358,196 in / 9,429 out, no API cost |
-| Fix success (passes shadow promotion) | **100.0% (8/8)** |
-| Fixes that give exactly the original code's output | 100.0% (8/8) |
-| Fixes: tokens and cost | 231,144 in / 4,840 out, no API cost |
-| New formats fixed, with the exact output | **12.5% (1/8)** |
-| Lost data left alone | 100.0% (2/2) |
-| New data: failure reasons | a note instead of a fix: 1; no usable fix plan: 2; unit tests failed: 4 |
-| New data: tokens and cost | 420,411 in / 20,562 out, no API cost |
+| Fix success (passes shadow promotion) | **100.0% (8/8)**, before: 6/8 |
+| Fixes that give exactly the original code's output | 100.0% (8/8), before: 5/8 |
+| Fixes: tokens and cost | 221,304 in / 4,598 out, no API cost |
+| New formats fixed, with the exact output: set 2, kept for scoring | **87.5% (7/8)**, before: 0/8 |
+| New formats fixed, with the exact output: set 1, which the agent was improved on | 100.0% (8/8), before: 1/8 |
+| Lost data left alone | 100.0% (4/4), before: 4/4 |
+| New data: failure reasons | a note instead of a fix: 1 |
+| New data: tokens and cost | 686,403 in / 23,958 out, no API cost |
 <!-- agent-eval:end -->
 
 How to read these numbers:
@@ -1151,10 +1153,18 @@ How to read these numbers:
 - **The code_bug fixes can mostly be copied.** The last good code is in the evidence, so
   restoring it is often the right fix, and undoing the change by hand would do as well.
 - **New data is the harder test,** because there is no earlier code to copy.
-- **The agent was improved on these same cases.** On its first run it got 30 of 32 diagnoses
-  and 6 of 8 fixes (5 with the exact output). Its failures led to the second look and the
-  second try, so the scores above are not from unseen cases. The new-data score is a first run.
-- The sets are small, so one case moves a score by several points.
+- **Set 2 is the score to quote.** The agent was improved on the other cases: its failures
+  there led to the second look, the second try and the measured differences. The model first
+  answered set 2 when the agent was final. It answered each case once, and how the agent
+  works was not changed afterwards. Set 2 had one earlier use: when the code that measures
+  the differences was written, its output was checked on both sets.
+- **The one miss in set 2** is dates such as `25.02.2024 01.25.08`. A fix read them but broke
+  the older date formats, so it was refused. The model then blamed the source, which was
+  wrong. Nothing was promoted.
+- **Three of the seven fixes in set 2 are lists of words:** quantities in words, names of
+  currencies and countries in German. They cover the words in the data. Any other word stays
+  in quarantine.
+- The sets are small, they were written along with the agent, and every case ran once.
 
 ## Self-healing loop
 
@@ -1346,8 +1356,8 @@ never seen, defined in `guardian/demo/new_data.py`:
   the agent does well by not having a fix ready.
 
 They come in two sets of ten. The agent was improved after reading its failures on set 1, so
-its score there is flattering. Set 2 is only for scoring: it was fixed before any model had
-run on it, and the report shows both sets apart.
+its score there is flattering. Set 2 is kept for scoring: it was written before any model had
+run on it, and the reports never add the two up.
 
 Both run against a real model only with `--real`, and never touch GitHub. Options, cost
 control and the report file are described under "Running it against a real model" above. In
@@ -1770,6 +1780,7 @@ bench/
   run_failures.py  failure test: every step broken in every way -> failures.json, failures.md
   update_readme.py  README tables <- failures.json, results.json, agent_eval.json
   agent_eval.json / agent_eval.md  written by `guardian eval diagnose|propose --real` (manual)
+  agent_eval_before.json  the same scores from before the agent was improved
   test_timings_before.md / test_timings_after.md  test suite profiling (Phase 13)
 tests/
   helpers/     blocks_by_role (DAG roles) and block profiles, shared by the tests

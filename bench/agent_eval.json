@@ -109,14 +109,14 @@
     "median_latency_s": 302.3332,
     "meta": {
       "cases": 32,
-      "date": "2026-12-24T21:36:10+00:00",
+      "date": "2026-12-25T07:35:31+00:00",
       "filters": {
         "blocks": [],
         "faults": [],
         "max_cases": null,
         "roles": []
       },
-      "git_commit": "1f222e642485ef7a1f94b907940e44431a6573be",
+      "git_commit": "655937a8d4b62abefdf403816cca3b5fbb021f80",
       "git_dirty": false,
       "llm": {
         "max_tokens": 4096,
@@ -234,7 +234,7 @@
       {
         "attempts": 2,
         "block": "b2_parse",
-        "cached": false,
+        "cached": true,
         "case": "b2_parse:schema_drift",
         "citations_valid": true,
         "confidence": 0.95,
@@ -891,9 +891,9 @@
     ],
     "usage": {
       "billed_cost_usd": null,
-      "billed_input_tokens": 8943,
-      "billed_output_tokens": 256,
-      "cached_calls": 33,
+      "billed_input_tokens": 0,
+      "billed_output_tokens": 0,
+      "cached_calls": 34,
       "calls": 34,
       "cost_usd": null,
       "input_tokens": 358196,
@@ -937,6 +937,7 @@
         5
       ]
     },
+    "by_set": {},
     "cases": 8,
     "exact": [
       8,
@@ -955,7 +956,7 @@
     "median_latency_s": 792.7472,
     "meta": {
       "cases": 8,
-      "date": "2026-12-24T21:35:26+00:00",
+      "date": "2026-12-25T07:35:23+00:00",
       "filters": {
         "blocks": [],
         "faults": [
@@ -964,7 +965,7 @@
         "max_cases": null,
         "roles": []
       },
-      "git_commit": "1f222e642485ef7a1f94b907940e44431a6573be",
+      "git_commit": "655937a8d4b62abefdf403816cca3b5fbb021f80",
       "git_dirty": false,
       "llm": {
         "max_tokens": 4096,
@@ -992,10 +993,10 @@
         "exact": true,
         "failure": null,
         "fixable": true,
-        "input_tokens": 27497,
-        "latency_s": 485.2746,
+        "input_tokens": 17657,
+        "latency_s": 411.2275,
         "ok": true,
-        "output_tokens": 622,
+        "output_tokens": 380,
         "promoted": true,
         "proposal": "ready",
         "reason": "promoted",
@@ -1167,11 +1168,11 @@
       "billed_cost_usd": null,
       "billed_input_tokens": 0,
       "billed_output_tokens": 0,
-      "cached_calls": 18,
-      "calls": 18,
+      "cached_calls": 17,
+      "calls": 17,
       "cost_usd": null,
-      "input_tokens": 231144,
-      "output_tokens": 4840,
+      "input_tokens": 221304,
+      "output_tokens": 4598,
       "prices": {
         "input_per_mtok": null,
         "output_per_mtok": null
@@ -1180,46 +1181,66 @@
     }
   },
   "propose_new_data": {
-    "after_a_failed_try": 0,
+    "after_a_failed_try": 6,
     "agreement": null,
-    "attempts": 10,
+    "attempts": 20,
     "by_role": {
       "leaf": [
-        0,
-        1
-      ],
-      "source": [
-        1,
+        2,
         2
       ],
+      "source": [
+        4,
+        4
+      ],
       "unprotected": [
-        3,
-        9
+        17,
+        18
       ]
     },
-    "cases": 10,
+    "by_set": {
+      "1": {
+        "fixed": [
+          8,
+          8
+        ],
+        "left_alone": [
+          2,
+          2
+        ]
+      },
+      "2": {
+        "fixed": [
+          7,
+          8
+        ],
+        "left_alone": [
+          2,
+          2
+        ]
+      }
+    },
+    "cases": 20,
     "exact": [
-      1,
-      8
+      15,
+      16
     ],
     "failures": {
-      "a note instead of a fix": 1,
-      "no usable fix plan": 2,
-      "unit tests failed": 4
+      "a note instead of a fix": 1
     },
-    "fix_success_rate": 0.3,
+    "fix_success_rate": 0.95,
     "fixed": [
-      1,
-      8
+      15,
+      16
     ],
     "left_alone": [
-      2,
-      2
+      4,
+      4
     ],
-    "median_latency_s": 1097.0945,
+    "median_latency_s": 711.5141,
     "meta": {
-      "cases": 10,
-      "date": "2026-12-24T21:23:38+00:00",
+      "cases": 20,
+      "date": "2026-12-25T07:35:35+00:00",
       "filters": {
         "blocks": [],
         "faults": [
@@ -1228,7 +1249,7 @@
         "max_cases": null,
         "roles": []
       },
-      "git_commit": "1f222e642485ef7a1f94b907940e44431a6573be",
+      "git_commit": "655937a8d4b62abefdf403816cca3b5fbb021f80",
       "git_dirty": false,
       "llm": {
         "max_tokens": 4096,
@@ -1243,8 +1264,8 @@
     },
     "model": "qwen3.5:4b",
     "new_data": true,
-    "ok": 3,
-    "promoted": 1,
+    "ok": 19,
+    "promoted": 15,
     "repeats": 1,
     "results": [
       {
@@ -1256,10 +1277,232 @@
         "exact": true,
         "failure": null,
         "fixable": true,
-        "input_tokens": 17211,
-        "latency_s": 484.6261,
+        "input_tokens": 28111,
+        "latency_s": 512.9133,
         "ok": true,
-        "output_tokens": 578,
+        "output_tokens": 927,
+        "promoted": true,
+        "proposal": "ready",
+        "reason": "promoted",
+        "repeat": 0,
+        "roles": [
+          "source",
+          "unprotected"
+        ],
+        "tries": 2
+      },
+      {
+        "block": "b1_ingest",
+        "cached": true,
+        "case": "b1_ingest:renamed_column",
+        "detail": "the customer_id column is now called cust_id",
+        "diagnosed": "schema_change",
+        "exact": true,
+        "failure": null,
+        "fixable": true,
+        "input_tokens": 20896,
+        "latency_s": 466.0637,
+        "ok": true,
+        "output_tokens": 628,
+        "promoted": true,
+        "proposal": "ready",
+        "reason": "promoted",
+        "repeat": 0,
+        "roles": [
+          "source",
+          "unprotected"
+        ],
+        "tries": 1
+      },
+      {
+        "block": "b2_parse",
+        "cached": true,
+        "case": "b2_parse:epoch_dates",
+        "detail": "dates arrive as milliseconds since 1970",
+        "diagnosed": "upstream_data_drift",
+        "exact": true,
+        "failure": null,
+        "fixable": true,
+        "input_tokens": 22781,
+        "latency_s": 544.3568,
+        "ok": true,
+        "output_tokens": 763,
+        "promoted": true,
+        "proposal": "ready",
+        "reason": "promoted",
+        "repeat": 0,
+        "roles": [
+          "unprotected"
+        ],
+        "tries": 1
+      },
+      {
+        "block": "b2_parse",
+        "cached": true,
+        "case": "b2_parse:amounts_with_currency",
+        "detail": "\"62.73\" becomes \"62.73 USD\"",
+        "diagnosed": "upstream_data_drift",
+        "exact": true,
+        "failure": null,
+        "fixable": true,
+        "input_tokens": 23780,
+        "latency_s": 685.1972,
+        "ok": true,
+        "output_tokens": 936,
+        "promoted": true,
+        "proposal": "ready",
+        "reason": "promoted",
+        "repeat": 0,
+        "roles": [
+          "unprotected"
+        ],
+        "tries": 1
+      },
+      {
+        "block": "b2_parse",
+        "cached": true,
+        "case": "b2_parse:quantities_with_unit",
+        "detail": "\"2\" becomes \"2 pcs\"",
+        "diagnosed": "upstream_data_drift",
+        "exact": true,
+        "failure": null,
+        "fixable": true,
+        "input_tokens": 37027,
+        "latency_s": 855.7382,
+        "ok": true,
+        "output_tokens": 876,
+        "promoted": true,
+        "proposal": "ready",
+        "reason": "promoted",
+        "repeat": 0,
+        "roles": [
+          "unprotected"
+        ],
+        "tries": 2
+      },
+      {
+        "block": "b3_standardize",
+        "cached": true,
+        "case": "b3_standardize:three_letter_countries",
+        "detail": "countries arrive as ISO codes such as DEU",
+        "diagnosed": "upstream_data_drift",
+        "exact": true,
+        "failure": null,
+        "fixable": true,
+        "input_tokens": 28259,
+        "latency_s": 798.2784,
+        "ok": true,
+        "output_tokens": 734,
+        "promoted": true,
+        "proposal": "ready",
+        "reason": "promoted",
+        "repeat": 0,
+        "roles": [
+          "unprotected"
+        ],
+        "tries": 1
+      },
+      {
+        "block": "b3_standardize",
+        "cached": true,
+        "case": "b3_standardize:currency_symbols",
+        "detail": "currencies arrive as symbols",
+        "diagnosed": "upstream_data_drift",
+        "exact": true,
+        "failure": null,
+        "fixable": true,
+        "input_tokens": 28604,
+        "latency_s": 927.6896,
+        "ok": true,
+        "output_tokens": 602,
+        "promoted": true,
+        "proposal": "ready",
+        "reason": "promoted",
+        "repeat": 0,
+        "roles": [
+          "unprotected"
+        ],
+        "tries": 1
+      },
+      {
+        "block": "b7_customers",
+        "cached": true,
+        "case": "b7_customers:long_customer_ids",
+        "detail": "\"C0042\" becomes \"CUST-0042\"",
+        "diagnosed": "upstream_data_drift",
+        "exact": true,
+        "failure": null,
+        "fixable": true,
+        "input_tokens": 39401,
+        "latency_s": 737.8311,
+        "ok": true,
+        "output_tokens": 1310,
+        "promoted": true,
+        "proposal": "ready",
+        "reason": "promoted",
+        "repeat": 0,
+        "roles": [
+          "leaf"
+        ],
+        "tries": 2
+      },
+      {
+        "block": "b2_parse",
+        "cached": true,
+        "case": "b2_parse:amounts_lost",
+        "detail": "amounts arrive as \"N/A\"",
+        "diagnosed": "upstream_data_drift",
+        "exact": null,
+        "failure": null,
+        "fixable": false,
+        "input_tokens": 23202,
+        "latency_s": 541.7407,
+        "ok": true,
+        "output_tokens": 518,
+        "promoted": false,
+        "proposal": "note",
+        "reason": "",
+        "repeat": 0,
+        "roles": [
+          "unprotected"
+        ],
+        "tries": 0
+      },
+      {
+        "block": "b3_standardize",
+        "cached": true,
+        "case": "b3_standardize:countries_lost",
+        "detail": "countries arrive as \"Unknown\"",
+        "diagnosed": "upstream_data_drift",
+        "exact": null,
+        "failure": null,
+        "fixable": false,
+        "input_tokens": 76626,
+        "latency_s": 2243.5292,
+        "ok": true,
+        "output_tokens": 6107,
+        "promoted": false,
+        "proposal": "note",
+        "reason": "",
+        "repeat": 0,
+        "roles": [
+          "unprotected"
+        ],
+        "tries": 0
+      },
+      {
+        "block": "b1_ingest",
+        "cached": true,
+        "case": "b1_ingest:order_ids_with_year",
+        "detail": "\"1042\" becomes \"1042/2024\"",
+        "diagnosed": "upstream_data_drift",
+        "exact": true,
+        "failure": null,
+        "fixable": true,
+        "input_tokens": 18004,
+        "latency_s": 545.008,
+        "ok": true,
+        "output_tokens": 683,
         "promoted": true,
         "proposal": "ready",
         "reason": "promoted",
@@ -1273,105 +1516,39 @@
       {
         "block": "b1_ingest",
         "cached": true,
-        "case": "b1_ingest:renamed_column",
-        "detail": "the customer_id column is now called cust_id",
-        "diagnosed": "unknown",
-        "exact": null,
-        "failure": "no usable fix plan",
+        "case": "b1_ingest:renamed_amount",
+        "detail": "the amount column is now called order_amount",
+        "diagnosed": "schema_change",
+        "exact": true,
+        "failure": null,
         "fixable": true,
-        "input_tokens": 6190,
-        "latency_s": 152.4409,
-        "ok": false,
-        "output_tokens": 280,
-        "promoted": false,
-        "proposal": "rejected",
-        "reason": "no fix proposed: the diagnosis is accepted with root cause 'unknown'",
+        "input_tokens": 14692,
+        "latency_s": 412.8678,
+        "ok": true,
+        "output_tokens": 505,
+        "promoted": true,
+        "proposal": "ready",
+        "reason": "promoted",
         "repeat": 0,
         "roles": [
           "source",
           "unprotected"
         ],
-        "tries": 0
+        "tries": 1
       },
       {
         "block": "b2_parse",
         "cached": true,
-        "case": "b2_parse:epoch_dates",
-        "detail": "dates arrive as milliseconds since 1970",
-        "diagnosed": "upstream_data_drift",
-        "exact": null,
-        "failure": "unit tests failed",
-        "fixable": true,
-        "input_tokens": 60414,
-        "latency_s": 1256.0992,
-        "ok": false,
-        "output_tokens": 3048,
-        "promoted": false,
-        "proposal": "failed",
-        "reason": "unit tests failed: AssertionError: ('fix1',    order_id customer_id              order_ts  ... quantity_value             _guardian_rule                 .....            2.0  amount_value:not_nullable  column 'amount_value' failed not_nullable (val...; shadow run did not pass: The new version crashed on the failing run's inputs: TypeError: __new__() got an unexpected keyword argument 'utc'",
-        "repeat": 0,
-        "roles": [
-          "unprotected"
-        ],
-        "tries": 3
-      },
-      {
-        "block": "b2_parse",
-        "cached": true,
-        "case": "b2_parse:amounts_with_currency",
-        "detail": "\"62.73\" becomes \"62.73 USD\"",
-        "diagnosed": "upstream_data_drift",
-        "exact": null,
-        "failure": "unit tests failed",
-        "fixable": true,
-        "input_tokens": 63509,
-        "latency_s": 1593.3025,
-        "ok": false,
-        "output_tokens": 3857,
-        "promoted": false,
-        "proposal": "failed",
-        "reason": "unit tests failed: AssertionError: ('fix1',   order_id customer_id              order_ts  ... quantity_value             _guardian_rule                  .....            4.0  amount_value:not_nullable  column 'amount_value' failed not_nullable (val...; shadow run did not pass: 482 row(s) fail amount_value:not_nullable, for example: column 'amount_value' failed not_nullable (value=nan) 13 row(s) fail order_time:not_nullable;amount_value:not_nullable, for example: column 'order_time' failed not_nu",
-        "repeat": 0,
-        "roles": [
-          "unprotected"
-        ],
-        "tries": 3
-      },
-      {
-        "block": "b2_parse",
-        "cached": true,
-        "case": "b2_parse:quantities_with_unit",
-        "detail": "\"2\" becomes \"2 pcs\"",
-        "diagnosed": "upstream_data_drift",
-        "exact": null,
-        "failure": "no usable fix plan",
-        "fixable": true,
-        "input_tokens": 35884,
-        "latency_s": 938.3869,
-        "ok": false,
-        "output_tokens": 1132,
-        "promoted": false,
-        "proposal": "rejected",
-        "reason": "invalid fix plan after one retry: the code rebinds existing name(s) ['Any', '_number']; use new names",
-        "repeat": 0,
-        "roles": [
-          "unprotected"
-        ],
-        "tries": 0
-      },
-      {
-        "block": "b3_standardize",
-        "cached": true,
-        "case": "b3_standardize:three_letter_countries",
-        "detail": "countries arrive as ISO codes such as DEU",
+        "case": "b2_parse:dotted_dates",
+        "detail": "dates arrive as 25.02.2024 01.25.08",
         "diagnosed": "upstream_data_drift",
         "exact": null,
         "failure": "a note instead of a fix",
         "fixable": true,
-        "input_tokens": 58582,
-        "latency_s": 1174.1968,
+        "input_tokens": 65163,
+        "latency_s": 1370.8062,
         "ok": false,
-        "output_tokens": 1734,
+        "output_tokens": 2616,
         "promoted": false,
         "proposal": "note",
         "reason": "",
@@ -1382,21 +1559,87 @@
         "tries": 0
       },
       {
+        "block": "b2_parse",
+        "cached": true,
+        "case": "b2_parse:currency_before_amounts",
+        "detail": "\"85.2\" becomes \"USD 85.2\"",
+        "diagnosed": "upstream_data_drift",
+        "exact": true,
+        "failure": null,
+        "fixable": true,
+        "input_tokens": 37344,
+        "latency_s": 804.71,
+        "ok": true,
+        "output_tokens": 1139,
+        "promoted": true,
+        "proposal": "ready",
+        "reason": "promoted",
+        "repeat": 0,
+        "roles": [
+          "unprotected"
+        ],
+        "tries": 2
+      },
+      {
+        "block": "b2_parse",
+        "cached": true,
+        "case": "b2_parse:quantities_in_words",
+        "detail": "\"2\" becomes \"two\"",
+        "diagnosed": "upstream_data_drift",
+        "exact": true,
+        "failure": null,
+        "fixable": true,
+        "input_tokens": 23592,
+        "latency_s": 604.5685,
+        "ok": true,
+        "output_tokens": 645,
+        "promoted": true,
+        "proposal": "ready",
+        "reason": "promoted",
+        "repeat": 0,
+        "roles": [
+          "unprotected"
+        ],
+        "tries": 1
+      },
+      {
         "block": "b3_standardize",
         "cached": true,
-        "case": "b3_standardize:currency_symbols",
-        "detail": "currencies arrive as symbols",
+        "case": "b3_standardize:currency_names",
+        "detail": "currencies arrive as names such as US Dollar",
         "diagnosed": "upstream_data_drift",
-        "exact": null,
-        "failure": "unit tests failed",
+        "exact": true,
+        "failure": null,
         "fixable": true,
-        "input_tokens": 60363,
-        "latency_s": 1592.4458,
-        "ok": false,
-        "output_tokens": 2620,
-        "promoted": false,
-        "proposal": "failed",
-        "reason": "unit tests failed: AssertionError: ('fix1',   order_id customer_id              order_ts  ...          email_clean              _guardian_rule           ...er69@example.com   country_code:not_nullable  column 'country_code' failed not_nullable (val...; shadow run did not pass: 93 row(s) fail currency_code:not_nullable, for example: column 'currency_code' failed not_nullable (value=nan) 44 row(s) fail country_code:not_nullable, for example: column 'country_code' failed not_nullable (value=nan) 17",
+        "input_tokens": 44963,
+        "latency_s": 957.1725,
+        "ok": true,
+        "output_tokens": 898,
+        "promoted": true,
+        "proposal": "ready",
+        "reason": "promoted",
+        "repeat": 0,
+        "roles": [
+          "unprotected"
+        ],
+        "tries": 2
+      },
+      {
+        "block": "b3_standardize",
+        "cached": true,
+        "case": "b3_standardize:german_countries",
+        "detail": "countries arrive in German, such as Frankreich",
+        "diagnosed": "upstream_data_drift",
+        "exact": true,
+        "failure": null,
+        "fixable": true,
+        "input_tokens": 60032,
+        "latency_s": 1091.043,
+        "ok": true,
+        "output_tokens": 1793,
+        "promoted": true,
+        "proposal": "ready",
+        "reason": "promoted",
         "repeat": 0,
         "roles": [
           "unprotected"
@@ -1406,38 +1649,38 @@
       {
         "block": "b7_customers",
         "cached": true,
-        "case": "b7_customers:long_customer_ids",
-        "detail": "\"C0042\" becomes \"CUST-0042\"",
+        "case": "b7_customers:bare_customer_numbers",
+        "detail": "\"C0042\" becomes \"42\"",
         "diagnosed": "upstream_data_drift",
-        "exact": null,
-        "failure": "unit tests failed",
+        "exact": true,
+        "failure": null,
         "fixable": true,
-        "input_tokens": 38436,
-        "latency_s": 866.2246,
-        "ok": false,
-        "output_tokens": 2044,
-        "promoted": false,
-        "proposal": "failed",
-        "reason": "unit tests failed: TypeError: DataFrame.groupby() got an unexpected keyword argument 'key'; shadow run did not pass: The new version crashed on the failing run's inputs: TypeError: DataFrame.groupby() got an unexpected keyword argument 'key'",
+        "input_tokens": 17382,
+        "latency_s": 369.0561,
+        "ok": true,
+        "output_tokens": 523,
+        "promoted": true,
+        "proposal": "ready",
+        "reason": "promoted",
         "repeat": 0,
         "roles": [
           "leaf"
         ],
-        "tries": 3
+        "tries": 1
       },
       {
         "block": "b2_parse",
         "cached": true,
-        "case": "b2_parse:amounts_lost",
-        "detail": "amounts arrive as \"N/A\"",
+        "case": "b2_parse:dates_lost",
+        "detail": "dates arrive as \"TBD\"",
         "diagnosed": "upstream_data_drift",
         "exact": null,
         "failure": null,
         "fixable": false,
-        "input_tokens": 52100,
-        "latency_s": 1793.7833,
+        "input_tokens": 48096,
+        "latency_s": 934.0652,
         "ok": true,
-        "output_tokens": 4767,
+        "output_tokens": 1256,
         "promoted": false,
         "proposal": "note",
         "reason": "",
@@ -1449,17 +1692,17 @@
       },
       {
         "block": "b3_standardize",
-        "cached": false,
-        "case": "b3_standardize:countries_lost",
-        "detail": "countries arrive as \"Unknown\"",
+        "cached": true,
+        "case": "b3_standardize:currencies_lost",
+        "detail": "currencies arrive as \"???\"",
         "diagnosed": "upstream_data_drift",
         "exact": null,
         "failure": null,
         "fixable": false,
-        "input_tokens": 27722,
-        "latency_s": 1019.9921,
+        "input_tokens": 28448,
+        "latency_s": 590.3928,
         "ok": true,
-        "output_tokens": 502,
+        "output_tokens": 499,
         "promoted": false,
         "proposal": "note",
         "reason": "",
@@ -1472,13 +1715,13 @@
     ],
     "usage": {
       "billed_cost_usd": null,
-      "billed_input_tokens": 15042,
-      "billed_output_tokens": 186,
-      "cached_calls": 33,
-      "calls": 34,
+      "billed_input_tokens": 0,
+      "billed_output_tokens": 0,
+      "cached_calls": 57,
+      "calls": 57,
       "cost_usd": null,
-      "input_tokens": 420411,
-      "output_tokens": 20562,
+      "input_tokens": 686403,
+      "output_tokens": 23958,
       "prices": {
         "input_per_mtok": null,
         "output_per_mtok": null
