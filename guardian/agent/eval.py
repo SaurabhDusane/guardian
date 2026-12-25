@@ -727,7 +727,7 @@ OTHER_VALUES = "promoted, but with different values"
 MADE_UP = "a fix for data that is lost"
 SET_NAMES = {
     "1": "set 1, whose failures the agent was improved on",
-    "2": "set 2, used only for scoring",
+    "2": "set 2, kept for scoring",
 }
 
 
@@ -1496,13 +1496,20 @@ def render_propose(data: Mapping[str, Any], level: int = 2) -> list[str]:
             "",
             "| metric | value |",
             "|---|---|",
-            f"| new formats fixed, with the exact output | {_pct(fixed, fixable)} "
-            f"({fixed}/{fixable}) |",
-            f"| lost data left alone | {_pct(left, lost)} ({left}/{lost}) |",
         ]
-        for number, counts in data.get("by_set", {}).items():
+        by_set = data.get("by_set", {})
+        if len(by_set) < 2:  # two sets are never added up
+            lines += [
+                f"| new formats fixed, with the exact output | {_pct(fixed, fixable)} "
+                f"({fixed}/{fixable}) |",
+                f"| lost data left alone | {_pct(left, lost)} ({left}/{lost}) |",
+            ]
+        for number, counts in by_set.items():
             (a, b), (c, d) = counts["fixed"], counts["left_alone"]
-            lines.append(f"| {SET_NAMES[number]} | {a}/{b} fixed, {c}/{d} left alone |")
+            lines.append(
+                f"| {SET_NAMES[number]} | {a}/{b} new formats fixed, with the exact output; "
+                f"{c}/{d} left alone |"
+            )
     else:
         lines += [
             "Code_bug cases only, always in dry-run mode (GitHub is never touched). A fix",

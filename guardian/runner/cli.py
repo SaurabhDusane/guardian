@@ -1042,10 +1042,11 @@ def _run_eval_command(
         ok = sum(r.ok for r in report.results)
         console.print(f"fix success {ok}/{len(report.results)} ({report.success_rate:.1%})")
         if new_data:
-            console.print(
-                "  new formats fixed, with the exact output: {}/{}".format(*data["fixed"])
-            )
-            console.print("  lost data left alone: {}/{}".format(*data["left_alone"]))
+            if len(data["by_set"]) < 2:  # two sets are never added up
+                console.print(
+                    "  new formats fixed, with the exact output: {}/{}".format(*data["fixed"])
+                )
+                console.print("  lost data left alone: {}/{}".format(*data["left_alone"]))
             for number, counts in data["by_set"].items():
                 console.print(
                     "  {}: {}/{} fixed, {}/{} left alone".format(

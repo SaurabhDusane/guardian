@@ -245,9 +245,12 @@ def test_cli_scores_new_data_in_its_own_section(tmp_path, cases, project_repo) -
     report = json.loads(out.with_suffix(".json").read_text(encoding="utf-8"))
     data = report["propose_new_data"]
     assert data["fixed"] == [0, 4] and data["by_set"]["2"]["fixed"] == [0, 2]
-    assert "set 2, used only for scoring | 0/2 fixed" in out.read_text(encoding="utf-8")
+    text = out.read_text(encoding="utf-8")
+    assert "set 2, kept for scoring | 0/2 new formats fixed" in text
+    combined = "new formats fixed, with the exact output"  # the sets are never added up
+    assert f"| {combined} |" not in text and f"{combined}: " not in done.output
     assert data["meta"]["filters"]["faults"] == ["new_data"]
-    assert "# Fix proposals: new data" in out.read_text(encoding="utf-8")
+    assert "# Fix proposals: new data" in text
     dry_args = [*args[:6], "--dry-run", "--model", "m"]
     dry = CliRunner().invoke(app, dry_args)
     assert dry.exit_code == 0 and "Cases: 4 x 1" in dry.output, dry.output
