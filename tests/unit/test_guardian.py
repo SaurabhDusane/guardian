@@ -188,6 +188,31 @@ def test_output_that_cannot_be_stored_rolls_back(guardian) -> None:
     assert [r.payload()["note"] for r in guardian.quarantine.list(block="b1")] == ["a", 2.5]
 
 
+@pytest.mark.parametrize(
+    ("df", "problem", "kept"),
+    [
+        (_noted([1.0], [2**70]), "column 'note' cannot be stored: it holds a number", 2**70),
+        (_noted([1.0], ["\ud83d!"]), "column 'note' cannot be stored: it holds text", "\\ud83d!"),
+        (
+            frame([1.0]).assign(note=pd.arrays.SparseArray([1])),
+            "column 'note' cannot be stored: it holds Sparse",
+            1,
+        ),
+        (
+            _noted([1.0, 2.0], ["a", "b"]).set_axis(["x", 1]),
+            "the row labels cannot be stored: they hold int and str values",
+            "a",
+        ),
+    ],
+    ids=["a number too large", "half an emoji", "sparse", "row labels"],
+)
+def test_unusual_output_rolls_back_and_keeps_its_rows(guardian, df, problem, kept) -> None:
+    decision = guardian.on_output("b1", "r1", df)
+    assert decision.action is Action.ROLLBACK and decision.reason.startswith(problem)
+    records = guardian.quarantine.list(block="b1")
+    assert len(records) == len(df) and records[0].payload()["note"] == kept
+
+
 def test_rejected_rows_may_hold_values_that_cannot_be_stored(guardian) -> None:
     decision = guardian.on_output("b1", "r1", _noted([1.0] * 9 + [-1.0], ["a"] * 9 + [2.5]))
     assert (decision.action, decision.bad_rows) == (Action.PASS, 1)

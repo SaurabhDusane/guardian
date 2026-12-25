@@ -29,6 +29,28 @@ class QuarantineEntry:
     ts: datetime | None = None
 
 
+_NOT_JSON = (TypeError, OverflowError, UnicodeError)
+
+
+def _json(df: pd.DataFrame) -> str:
+    return df.to_json(orient="records", date_format="iso", date_unit="us")
+
+
+def _as_text(df: pd.DataFrame) -> pd.DataFrame:
+    """``df`` with the columns that JSON has no room for as text. Text that is not valid
+    Unicode, such as half an emoji, is escaped: it cannot be written, but must not be lost."""
+    out = df.copy()
+    for column in df.columns:
+        try:
+            _json(df[[column]])
+        except _NOT_JSON:
+            out[column] = [
+                None if missing else str(v).encode("utf-8", "backslashreplace").decode()
+                for v, missing in zip(df[column], df[column].isna(), strict=True)
+            ]
+    return out
+
+
 def rows_to_payloads(df: pd.DataFrame) -> list[str]:
     """Serialize each row of ``df`` as a JSON object string (NaN -> null, ISO dates).
 
@@ -39,7 +61,10 @@ def rows_to_payloads(df: pd.DataFrame) -> list[str]:
         return []
     if len(df.columns) == 0:
         return ["{}"] * len(df)
-    records = json.loads(df.to_json(orient="records", date_format="iso", date_unit="us"))
+    try:
+        records = json.loads(_json(df))
+    except _NOT_JSON:
+        records = json.loads(_json(_as_text(df)))
     encode = json.JSONEncoder(sort_keys=True).encode  # json.dumps would build one per row
     return [encode(r) for r in records]
 

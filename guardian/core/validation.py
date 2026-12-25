@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Protocol, runtime_checkable
 
+import numpy as np
 import pandas as pd
 import pandera.pandas as pa
 import pyarrow
@@ -74,23 +75,44 @@ def schema_failure(df: pd.DataFrame, message: str, rule: str = "schema") -> Vali
     )
 
 
+def _always_fits(dtype: Any) -> bool:
+    """Plain numbers, dates and text can be written whatever the values are."""
+    if isinstance(dtype, np.dtype):
+        return dtype.kind in "biufmM" and dtype.itemsize <= 8
+    return isinstance(dtype, pd.StringDtype) and dtype.storage != "python"
+
+
+def _why_unwritable(df: pd.DataFrame, values: Any, preserve_index: bool) -> str | None:
+    """What it is about ``values``, all there is to write in ``df``, that a snapshot has no
+    room for, or None. It names their types only: a value may be sensitive."""
+    try:
+        pyarrow.Table.from_pandas(df, preserve_index=preserve_index)
+    except OverflowError:
+        return "a number of more than 64 bits"
+    except UnicodeError:
+        return "text that is not valid Unicode"
+    except (pyarrow.ArrowException, TypeError, ValueError):
+        dtype = values.dtype
+        if isinstance(dtype, pd.CategoricalDtype) or pd.api.types.is_object_dtype(dtype):
+            kinds = sorted({type(v).__name__ for v in values.dropna()})
+            return f"{' and '.join(kinds)} values"
+        return f"{dtype} values"
+    return None
+
+
 def why_unstorable(df: pd.DataFrame) -> str | None:
     """Why ``df`` cannot be written as a snapshot, or None: a column of values that have no
-    common type, such as text and numbers. Only columns without a type of their own (and
-    the few types a snapshot has no room for) are tried, so typed data costs nothing."""
-    types = pd.api.types
-    for column, dtype in df.dtypes.items():
-        if not (
-            types.is_object_dtype(dtype)
-            or types.is_complex_dtype(dtype)
-            or isinstance(dtype, pd.CategoricalDtype)
-        ):
-            continue
-        try:
-            pyarrow.array(df[column], from_pandas=True)
-        except pyarrow.ArrowException:
-            kinds = sorted({type(v).__name__ for v in df[column].dropna()})
-            return f"column {column!r} cannot be stored: it holds {' and '.join(kinds)} values"
+    common type, such as text and numbers, or of a type that a snapshot has no room for.
+    Typed data costs nothing: only columns that might not fit are tried."""
+    for i, (column, dtype) in enumerate(df.dtypes.items()):
+        if not _always_fits(dtype):
+            problem = _why_unwritable(df.iloc[:, [i]], df.iloc[:, i], preserve_index=False)
+            if problem is not None:
+                return f"column {column!r} cannot be stored: it holds {problem}"
+    if not _always_fits(df.index.dtype):
+        problem = _why_unwritable(df.iloc[:, []], df.index, preserve_index=True)
+        if problem is not None:
+            return f"the row labels cannot be stored: they hold {problem}"
     return None
 
 

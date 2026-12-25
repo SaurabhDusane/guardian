@@ -1,13 +1,19 @@
+import datetime as dt
+from decimal import Decimal
+
+import numpy as np
 import pandas as pd
 import pandera.pandas as pa
 import pytest
 
+from guardian.core.snapshots import LocalParquetSnapshotStore
 from guardian.core.validation import (
     REASON_COL,
     RULE_COL,
     PanderaValidator,
     PassthroughValidator,
     Validator,
+    why_unstorable,
 )
 
 from .conftest import AMOUNT_SCHEMA
@@ -116,3 +122,48 @@ def test_passthrough() -> None:
     df = pd.DataFrame({"x": [1, None]})
     result = PassthroughValidator().validate(df)
     assert result.ok and result.bad.empty and result.good is df
+
+
+_STORED = [
+    pd.Series(values, dtype=object)
+    for values in (
+        [1, 2.5],
+        ["a", None],
+        [b"a", "b"],
+        [None, None],
+        [[1], [2, 3]],
+        [{"a": 1}, {"b": "x"}],
+        [Decimal("1.1"), 2],
+        [dt.date(2024, 1, 1), pd.Timestamp("2024-01-02")],
+        [dt.timedelta(1), None],
+        [],
+    )
+] + [
+    pd.Series(["a", "b"], dtype="category"),
+    pd.Series([1, None], dtype="Int64"),
+    pd.Series(pd.date_range("2024", periods=2, tz="UTC")),
+    pd.Series(pd.period_range("2024-01", periods=2, freq="M")),
+    pd.Series(np.array([1, 2], dtype="float16")),
+]
+_NOT_STORED = [
+    pd.Series(values, dtype=object)
+    for values in (["a", 1], [True, 2], [[1], 2], [{"a": 1}, {"a": "x"}], [2**70], ["\ud83d"])
+] + [
+    pd.Series(["a", 1], dtype="category"),
+    pd.Series([1 + 2j]),
+    pd.Series(pd.arrays.SparseArray([1, 0])),
+]
+
+
+@pytest.mark.parametrize(
+    ("values", "stored"), [(v, True) for v in _STORED] + [(v, False) for v in _NOT_STORED]
+)
+def test_the_check_before_storing_agrees_with_the_store(tmp_path, values, stored) -> None:
+    df = values.to_frame("value")
+    assert (why_unstorable(df) is None) == stored
+    store = LocalParquetSnapshotStore(tmp_path)
+    if stored:
+        store.write("b1", "r1", df)
+    else:
+        with pytest.raises((TypeError, ValueError, OverflowError, NotImplementedError)):
+            store.write("b1", "r1", df)
