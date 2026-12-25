@@ -78,6 +78,7 @@ from guardian.agent.metering import (
     ResponseCache,
     request_tokens,
 )
+from guardian.agent.safety import SafeGit, agent_view
 from guardian.core.dag import ROLES, roles_of
 from guardian.core.guardian import Guardian
 from guardian.core.models import PipelineSpec
@@ -95,7 +96,7 @@ from guardian.demo.faults import (
 )
 from guardian.demo.new_data import FIXABLE, SET_OF, changes_by_name, with_source_change
 from guardian.runner.executor import Executor
-from guardian.runner.spec_loader import topological_order
+from guardian.runner.spec_loader import load_spec, topological_order
 
 FAULT_TYPES = ("schema_drift", "corrupt_rows", "null_burst", "code_bug")
 EXPECTED: dict[str, str] = {
@@ -1181,7 +1182,7 @@ def estimate_propose(
 ) -> CostEstimate:
     """The calls ``run_fix_eval`` would pay for: per case and repeat, the diagnosis and
     the first fix request (later ones depend on the answers)."""
-    from guardian.agent.propose import FIX_SCHEMA, FIX_SYSTEM_PROMPT, MAX_FIX_TRIES, fix_prompt
+    from guardian.agent.propose import MAX_FIX_TRIES
 
     wanted = [c for c in cases if _wants_fix(c)]
     estimate = CostEstimate("propose", model, len(wanted), repeats,
@@ -1192,35 +1193,19 @@ def estimate_propose(
     for repeat in range(repeats):
         probe.sample = repeat
         for case in wanted:
-            misses_before = estimate.calls
+            calls_before = estimate.calls
             diagnosis = _replay_diagnosis(case, probe, estimate)
-            if case.block not in contexts:
-                contexts[case.block] = _fix_context(case.block, spec_path, repo)
-            context = contexts[case.block]
-            if estimate.calls > misses_before:
-                # The diagnosis is not cached yet: estimate its fix request from a
-                # diagnosis of typical length (propose asks for one only for a
-                # trusted diagnosis; the estimate assumes it gets one).
-                typical = _typical_diagnosis(case, model)
-                estimate.add(
-                    LLMRequest(
-                        key=f"{case.case_id}:fix",
-                        system=FIX_SYSTEM_PROMPT,
-                        prompt=fix_prompt(case.bundle, typical, context),
-                        schema=FIX_SCHEMA,
-                    ),
-                    rounds=MAX_FIX_TRIES,
-                )
-                continue
+            diagnosed = estimate.calls == calls_before  # every answer was in the cache
+            if not diagnosed:
+                # Estimate the fix request from a diagnosis of typical length (propose asks
+                # for one only for a trusted diagnosis; the estimate assumes it gets one).
+                diagnosis = _typical_diagnosis(case, model)
             if not diagnosis.accepted or diagnosis.root_cause == "unknown":
                 continue  # propose stops before asking for a fix
-            request = LLMRequest(
-                key=f"{case.case_id}:fix",
-                system=FIX_SYSTEM_PROMPT,
-                prompt=fix_prompt(case.bundle, diagnosis, context),
-                schema=FIX_SCHEMA,
-            )
-            if probe.cached(request):
+            if case.block not in contexts:
+                contexts[case.block] = _fix_context(case.block, spec_path, repo)
+            request = _fix_request(case, diagnosis, contexts[case.block], spec_path, repo)
+            if diagnosed and probe.cached(request):
                 estimate.cached_calls += 1
             else:
                 estimate.add(request, rounds=MAX_FIX_TRIES)
@@ -1233,7 +1218,7 @@ def _typical_diagnosis(case: EvalCase, model: str | None) -> Diagnosis:
         pipeline=case.bundle.pipeline,
         block=case.block,
         run_id=case.bundle.run_id,
-        root_cause="code_bug",
+        root_cause=case.label,
         confidence=0.8,
         summary="x" * 400,
         claims=tuple(Claim("x" * 150, tuple(ids[:2])) for _ in range(3)),
@@ -1245,16 +1230,40 @@ def _typical_diagnosis(case: EvalCase, model: str | None) -> Diagnosis:
 
 def _fix_context(block: str, spec_path: Path | str, repo: Path | str | None) -> dict[str, Any]:
     from guardian.agent.propose import fix_context
-    from guardian.agent.safety import SafeGit
-    from guardian.runner.spec_loader import load_spec
 
-    spec_path = Path(spec_path).resolve()
-    git = SafeGit(repo or spec_path.parent)
-    repo_root = Path(git.run("rev-parse", "--show-toplevel").strip())
     file_spec = load_spec(spec_path)
     file_block = file_spec.block(block)
     live_ref = file_block.version_ref(file_block.active)
-    return fix_context(file_block, file_spec, live_ref, repo_root)
+    return fix_context(file_block, file_spec, live_ref, _repo_root(spec_path, repo))
+
+
+def _repo_root(spec_path: Path | str, repo: Path | str | None) -> Path:
+    git = SafeGit(repo or Path(spec_path).resolve().parent)
+    return Path(git.run("rev-parse", "--show-toplevel").strip())
+
+
+def _fix_request(
+    case: EvalCase,
+    diagnosis: Diagnosis,
+    context: Mapping[str, Any],
+    spec_path: Path | str,
+    repo: Path | str | None,
+) -> LLMRequest:
+    """The first request for a fix, as ``propose`` sends it."""
+    from guardian.agent.propose import FIX_SCHEMA, FIX_SYSTEM_PROMPT, fix_prompt, with_new_data
+
+    assert case.root is not None
+    faulted, registry = case.faulty(eval_spec(load_spec(spec_path)))
+    with Guardian(faulted, case.root, registry=registry) as g:
+        bundle, hints, _ = with_new_data(
+            agent_view(g), case.bundle, diagnosis, context, _repo_root(spec_path, repo)
+        )
+    return LLMRequest(
+        key=f"{case.case_id}:fix",
+        system=FIX_SYSTEM_PROMPT,
+        prompt=fix_prompt(bundle, diagnosis, context, hints),
+        schema=FIX_SCHEMA,
+    )
 
 
 # ------------------------------------------------------------------ the report file

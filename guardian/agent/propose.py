@@ -1458,6 +1458,27 @@ def fix_context(
     return context
 
 
+def with_new_data(
+    g: Any, bundle: EvidenceBundle, diagnosis: Diagnosis, context: Mapping[str, Any], repo: Path
+) -> tuple[EvidenceBundle, str, str]:
+    """What a request for a fix adds when the data changed: the bundle with the measured
+    differences, the instructions (``new_data_hints``) and the function to complete."""
+    if diagnosis.root_cause == "code_bug":
+        return bundle, "", ""
+    new = new_data(g, bundle.block, bundle.run_id)
+    if new is None:
+        return bundle, "", ""
+    bundle = bundle.with_item(
+        "new_data",
+        "values or columns the block cannot read, next to what it can read",
+        {"measured": new.lines},
+    )
+    module, _, live_name = context["live_function"].partition(":")
+    source = _read(repo / module_file(module, repo))
+    wrapper = _wrapper(source, live_name, context["suggested_function_name"], new)
+    return bundle, new_data_hints(new, bundle.ids[-1], live_name, wrapper), wrapper
+
+
 def propose(
     g: Any,
     block: str,
@@ -1503,17 +1524,8 @@ def propose(
     live = g.active_version(block)
     live_ref = file_block.version_ref(live if live in file_block.versions else None)
     context = fix_context(file_block, file_spec, live_ref, repo_root)
-    live_module, _, live_name = live_ref.partition(":")
-    hints = wrapper = ""
-    if diagnosis.root_cause != "code_bug" and (new := new_data(g, block, run_id)) is not None:
-        bundle = bundle.with_item(
-            "new_data",
-            "values or columns the block cannot read, next to what it can read",
-            {"measured": new.lines},
-        )
-        source = _read(repo_root / module_file(live_module, repo_root))
-        wrapper = _wrapper(source, live_name, context["suggested_function_name"], new)
-        hints = new_data_hints(new, bundle.ids[-1], live_name, wrapper)
+    live_name = live_ref.partition(":")[2]
+    bundle, hints, wrapper = with_new_data(g, bundle, diagnosis, context, repo_root)
     n = 1
     while f"fix{n}" in file_block.versions:
         n += 1

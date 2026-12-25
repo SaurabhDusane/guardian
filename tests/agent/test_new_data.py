@@ -12,6 +12,7 @@ from typer.testing import CliRunner
 
 from guardian.agent import eval as agent_eval
 from guardian.agent.diagnose import FakeClient
+from guardian.agent.metering import MeteredClient, Prices, ResponseCache
 from guardian.demo.new_data import (
     CHANGES,
     FIXABLE,
@@ -194,6 +195,39 @@ def test_an_outage_is_not_a_good_decision(cases, project_repo, tmp_path, answers
     (result,) = report.results
     assert not result.ok and result.failure == agent_eval.NO_ANSWER
     assert report.to_dict()["left_alone"] == [0, 1]
+
+
+def test_a_dry_run_knows_which_answers_are_saved(cases, project_repo, tmp_path) -> None:
+    case = cases["amounts_with_currency"]
+    cache = ResponseCache(tmp_path / "cache")
+    spec_path = project_repo / SPEC_REL
+
+    def calls() -> tuple[int, int]:
+        estimate = agent_eval.estimate_propose(
+            [case], spec_path=spec_path, repo=project_repo, model="m", repeats=1, cache=cache,
+            read_cache=True, expected_output=1000, max_tokens=4096, prices=Prices(None, None),
+        )  # fmt: skip
+        return estimate.calls, estimate.cached_calls
+
+    assert calls() == (2, 0)  # the diagnosis and the first fix
+    client = FakeClient(
+        {
+            case.case_id: answer("upstream_data_drift"),
+            f"{case.case_id}:fix": fix_answer(
+                "new_version", "fixed", FIXES["amounts_with_currency"]
+            ),
+        },
+        model="m",
+    )
+    agent_eval.run_fix_eval(
+        [case],
+        MeteredClient(client, cache=cache),
+        spec=SPEC,
+        spec_path=spec_path,
+        repo=project_repo,
+        workdir=tmp_path / "work",
+    )
+    assert calls() == (0, 2)
 
 
 def test_cli_scores_new_data_in_its_own_section(tmp_path, cases, project_repo) -> None:
