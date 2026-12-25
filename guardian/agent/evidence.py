@@ -27,6 +27,7 @@ sensitive in the blocks after it, whether or not they repeat the declaration.
 
 from __future__ import annotations
 
+import dataclasses
 import difflib
 import json
 import math
@@ -121,6 +122,11 @@ class EvidenceBundle:
 
     def item(self, item_id: str) -> EvidenceItem:
         return self._index[item_id]
+
+    def with_item(self, kind: str, title: str, data: dict[str, Any]) -> EvidenceBundle:
+        """A copy with one more item at the end, under the next free ID."""
+        item = EvidenceItem(f"E{len(self.items) + 1}", kind, title, data)
+        return dataclasses.replace(self, items=(*self.items, item), _index={})
 
     def of_kind(self, kind: str) -> list[EvidenceItem]:
         return [item for item in self.items if item.kind == kind]

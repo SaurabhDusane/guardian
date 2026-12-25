@@ -93,7 +93,7 @@ from guardian.demo.faults import (
     null_burst,
     schema_drift,
 )
-from guardian.demo.new_data import NEW_FORMATS, changes_by_name, with_source_change
+from guardian.demo.new_data import FIXABLE, SET_OF, changes_by_name, with_source_change
 from guardian.runner.executor import Executor
 from guardian.runner.spec_loader import topological_order
 
@@ -133,7 +133,7 @@ class EvalCase:
     @property
     def fixable(self) -> bool:
         """False only when the data itself is lost, so that no code can bring it back."""
-        return self.change is None or self.change in {c.name for c in NEW_FORMATS}
+        return self.change is None or self.change in FIXABLE
 
     def faulty(self, spec: PipelineSpec) -> tuple[PipelineSpec, dict[str, Any]]:
         """``spec`` with what made this case fail, and the registry to run it with."""
@@ -724,6 +724,10 @@ PROMOTION_REFUSED = "promotion refused"
 NOT_ACTIVE = "promoted version not active"
 OTHER_VALUES = "promoted, but with different values"
 MADE_UP = "a fix for data that is lost"
+SET_NAMES = {
+    "1": "set 1, whose failures the agent was improved on",
+    "2": "set 2, used only for scoring",
+}
 
 
 @dataclass(frozen=True)
@@ -799,6 +803,20 @@ class FixEvalReport:
             if (members := [r for r in self.results if role in r.case.roles])
         }
 
+    def by_set(self) -> dict[str, dict[str, list[int]]]:
+        """New data: the counts for each set of cases (see guardian/demo/new_data.py)."""
+        out = {}
+        for number in sorted({SET_OF[r.case.change] for r in self.results if r.case.change}):
+            part = FixEvalReport(
+                self.model,
+                [r for r in self.results if r.case.change and SET_OF[r.case.change] == number],
+            )
+            out[str(number)] = {
+                "fixed": part._count("ok", fixable=True),
+                "left_alone": part._count("ok", fixable=False),
+            }
+        return out
+
     def failures(self) -> dict[str, int]:
         return dict(Counter(r.failure for r in self.results if r.failure).most_common())
 
@@ -829,6 +847,7 @@ class FixEvalReport:
             "fixed": self._count("ok", fixable=True),
             "exact": self._count("exact", fixable=True),
             "left_alone": self._count("ok", fixable=False),
+            "by_set": self.by_set(),
             "after_a_failed_try": sum(r.promoted and r.tries > 1 for r in self.results),
             "fix_success_rate": round(self.success_rate, 4),
             "by_role": {k: list(v) for k, v in self.by_role().items()},
@@ -1472,6 +1491,9 @@ def render_propose(data: Mapping[str, Any], level: int = 2) -> list[str]:
             f"({fixed}/{fixable}) |",
             f"| lost data left alone | {_pct(left, lost)} ({left}/{lost}) |",
         ]
+        for number, counts in data.get("by_set", {}).items():
+            (a, b), (c, d) = counts["fixed"], counts["left_alone"]
+            lines.append(f"| {SET_NAMES[number]} | {a}/{b} fixed, {c}/{d} left alone |")
     else:
         lines += [
             "Code_bug cases only, always in dry-run mode (GitHub is never touched). A fix",

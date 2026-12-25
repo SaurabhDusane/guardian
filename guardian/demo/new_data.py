@@ -7,6 +7,11 @@ same orders in the old form went through the pipeline the run before.
 
 ``WRONG_DATA`` holds the opposite cases: the values are gone, so no code can bring them
 back, and the right answer is to leave the rows in quarantine and tell the source's owner.
+
+Each comes in two sets. The agent was improved after reading its failures on the first
+set, so its score there is flattering. ``NEW_FORMATS_2`` and ``WRONG_DATA_2`` were fixed
+before any model had run on them and are only for scoring: once the agent is changed
+because of one of them, a fair score needs a new set.
 """
 
 from __future__ import annotations
@@ -45,6 +50,11 @@ def _epoch_ms(s: pd.Series) -> pd.Series:
     times = pd.to_datetime(s, format="mixed", utc=True, errors="coerce")
     ms = (times - pd.Timestamp(0, tz="UTC")) // pd.Timedelta(milliseconds=1)
     return ms.astype("Int64").astype("string").fillna(s)
+
+
+def _dotted(s: pd.Series) -> pd.Series:
+    times = pd.to_datetime(s, format="mixed", utc=True, errors="coerce")
+    return times.dt.strftime("%d.%m.%Y %H.%M.%S").astype("string").fillna(s)
 
 
 def _suffix(text: str) -> Callable[[pd.Series], pd.Series]:
@@ -102,7 +112,76 @@ WRONG_DATA: tuple[SourceChange, ...] = (
         lambda s: s.mask(s != "", "Unknown"),
     ),
 )
-CHANGES = {c.name: c for c in (*NEW_FORMATS, *WRONG_DATA)}
+
+NEW_FORMATS_2: tuple[SourceChange, ...] = (
+    SourceChange(
+        "order_ids_with_year", "order_id", '"1042" becomes "1042/2024"', lambda s: s + "/2024"
+    ),
+    SourceChange(
+        "renamed_amount",
+        "amount",
+        "the amount column is now called order_amount",
+        rename="order_amount",
+    ),
+    SourceChange("dotted_dates", "order_ts", "dates arrive as 25.02.2024 01.25.08", _dotted),
+    SourceChange(
+        "currency_before_amounts",
+        "amount",
+        '"85.2" becomes "USD 85.2"',
+        lambda s: "USD " + s.str.strip().str.replace("$", "", regex=False),
+    ),
+    SourceChange(
+        "quantities_in_words",
+        "quantity",
+        '"2" becomes "two"',
+        _mapped({"1": "one", "2": "two", "3": "three", "4": "four", "4.0": "four"}),
+    ),
+    SourceChange(
+        "currency_names",
+        "currency",
+        "currencies arrive as names such as US Dollar",
+        _mapped({"usd": "US Dollar", "eur": "Euro", "gbp": "Pound Sterling"}),
+    ),
+    SourceChange(
+        "german_countries",
+        "country",
+        "countries arrive in German, such as Frankreich",
+        _mapped(
+            {
+                **dict.fromkeys(("us", "usa", "united states"), "Vereinigte Staaten"),
+                **dict.fromkeys(("de", "germany"), "Deutschland"),
+                **dict.fromkeys(("gb", "uk", "united kingdom"), "Vereinigtes Königreich"),
+                **dict.fromkeys(("fr", "france"), "Frankreich"),
+            }
+        ),
+    ),
+    SourceChange(
+        "bare_customer_numbers",
+        "customer_id",
+        '"C0042" becomes "42"',
+        lambda s: s.str.replace(r"^C0*(\d+)$", r"\1", regex=True),
+    ),
+)
+
+WRONG_DATA_2: tuple[SourceChange, ...] = (
+    SourceChange(
+        "dates_lost", "order_ts", 'dates arrive as "TBD"', lambda s: s.mask(s != "", "TBD")
+    ),
+    SourceChange(
+        "currencies_lost",
+        "currency",
+        'currencies arrive as "???"',
+        lambda s: s.mask(s != "", "???"),
+    ),
+)
+
+SETS: dict[int, tuple[SourceChange, ...]] = {
+    1: (*NEW_FORMATS, *WRONG_DATA),
+    2: (*NEW_FORMATS_2, *WRONG_DATA_2),
+}
+CHANGES = {c.name: c for changes in SETS.values() for c in changes}
+SET_OF = {c.name: number for number, changes in SETS.items() for c in changes}
+FIXABLE = frozenset(c.name for c in (*NEW_FORMATS, *NEW_FORMATS_2))
 
 
 class ChangedOrdersLoader:

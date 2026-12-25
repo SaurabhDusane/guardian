@@ -883,6 +883,7 @@ def _run_eval_command(
     fake_responses: Path | None,
     repo: Path | None = None,
     new_data: bool = False,
+    data_set: int | None = None,
 ) -> None:
     import os
     import tempfile
@@ -890,6 +891,7 @@ def _run_eval_command(
     from guardian.agent import eval as agent_eval
     from guardian.agent.diagnose import REAL_PROVIDERS, FakeClient, RecordingClient
     from guardian.agent.metering import MeteredClient, Prices, ResponseCache, default_cache_dir
+    from guardian.demo.new_data import SETS
 
     spec_path = find_spec(spec)
     try:
@@ -898,6 +900,8 @@ def _run_eval_command(
         fault_types = ["code_bug"] if command == "propose" else _split(faults) or None
         if command == "propose" and _split(faults) not in ([], ["code_bug"]):
             raise ValueError("eval propose runs on code_bug cases, or on new data (--new-data)")
+        if data_set is not None and not (new_data and data_set in SETS):
+            raise ValueError(f"--data-set takes one of {sorted(SETS)}, together with --new-data")
         pairs = agent_eval.plan_cases(
             pipeline,
             blocks=blocks or None,
@@ -940,6 +944,7 @@ def _run_eval_command(
                 cases = agent_eval.generate_new_data_cases(
                     pipeline,
                     workdir or Path(tmp),
+                    names=[c.name for c in SETS[data_set]] if data_set else None,
                     blocks=blocks or None,
                     roles=_split(roles) or None,
                     max_cases=max_cases,
@@ -1041,6 +1046,12 @@ def _run_eval_command(
                 "  new formats fixed, with the exact output: {}/{}".format(*data["fixed"])
             )
             console.print("  lost data left alone: {}/{}".format(*data["left_alone"]))
+            for number, counts in data["by_set"].items():
+                console.print(
+                    "  {}: {}/{} fixed, {}/{} left alone".format(
+                        agent_eval.SET_NAMES[number], *counts["fixed"], *counts["left_alone"]
+                    )
+                )
         for role, (c, n) in report.by_role().items():
             console.print(f"  {role}: {c}/{n}")
         for reason, n in report.failures().items():
@@ -1136,6 +1147,11 @@ def eval_propose_cmd(
         help="Score fixes for data that arrives in a form the pipeline has never seen, "
         "instead of injected code bugs.",
     ),
+    data_set: int | None = typer.Option(
+        None,
+        "--data-set",
+        help="With --new-data: only set 1 (to improve the agent on) or 2 (only for scoring).",
+    ),
     max_cases: int | None = MaxCasesOption,
     seed: int = SeedOption,
     repeats: int = RepeatsOption,
@@ -1168,7 +1184,7 @@ def eval_propose_cmd(
         dry_run=dry_run, no_cache=no_cache, cache_dir=cache_dir, price_input=price_input,
         price_output=price_output, expected_output=expected_output, record=record,
         provider=provider, model=model, fake_responses=fake_responses, repo=repo,
-        new_data=new_data,
+        new_data=new_data, data_set=data_set,
     )  # fmt: skip
 
 

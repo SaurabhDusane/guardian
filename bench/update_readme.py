@@ -538,6 +538,12 @@ def agent_table(report: dict[str, Any]) -> str:
         )
         lines.append(f"| New formats fixed, with the exact output | **{_frac(new['fixed'])}** |")
         lines.append(f"| Lost data left alone | {_frac(new['left_alone'])} |")
+        for number, counts in new.get("by_set", {}).items():
+            what = {"1": "the agent was improved on these", "2": "used only for scoring"}[number]
+            lines.append(
+                f"| New data, set {number} ({what}) | {_frac(counts['fixed'])} fixed, "
+                f"{_frac(counts['left_alone'])} left alone |"
+            )
         if new.get("failures"):
             reasons = "; ".join(f"{k}: {v}" for k, v in new["failures"].items())
             lines.append(f"| New data: failure reasons | {reasons} |")

@@ -114,7 +114,9 @@ def _bundle(changed: bool, missing: tuple[str, ...] = ()) -> EvidenceBundle:
         ("schema_change", True, ("id",), "E91"),
         ("code_bug", True, (), None),
         ("code_bug", False, ("id",), None),  # old code can still have a bug
-        ("unknown", True, ("id",), None),
+        ("unknown", True, ("id",), "E91"),  # a measured change is somewhere to start
+        ("unknown", False, ("id",), "E90"),
+        ("unknown", False, (), None),
     ],
 )
 def test_contradiction_compares_the_answer_with_what_was_measured(

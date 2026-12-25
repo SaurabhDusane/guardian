@@ -14,7 +14,7 @@ from guardian.agent import eval as agent_eval
 from guardian.agent.diagnose import FakeClient
 from guardian.demo.new_data import (
     CHANGES,
-    NEW_FORMATS,
+    FIXABLE,
     WRONG_DATA,
     ChangedOrdersLoader,
     changes_by_name,
@@ -25,7 +25,7 @@ from guardian.runner.cli import app
 from ..helpers.project_repo import SPEC_REL, repo_state
 from .helpers import SPEC, answer, fix_answer, with_block
 
-NAMES = [c.name for c in NEW_FORMATS]
+NAMES = [name for name in CHANGES if name in FIXABLE]
 
 
 def _wrap(old: str, column: str, change: str) -> str:
@@ -58,6 +58,36 @@ FIXES = {
         "standardize", "currency", "text.replace({'$': 'USD', '€': 'EUR', '£': 'GBP'})"
     ),
     "long_customer_ids": _wrap("customers", "customer_id", "text.str.replace('CUST-', 'C')"),
+    "order_ids_with_year": _wrap("ingest", "order_id", "text.str.removesuffix('/2024')"),
+    "renamed_amount": (
+        "def fixed(df):\n    return ingest(df.rename(columns={'order_amount': 'amount'}))\n"
+    ),
+    "dotted_dates": (
+        "def fixed(df):\n    out = parse(df)\n"
+        "    times = pd.to_datetime(\n        _text(df['order_ts']), "
+        "format='%d.%m.%Y %H.%M.%S', utc=True, errors='coerce'\n    )\n"
+        "    out['order_time'] = out['order_time'].fillna(times)\n    return out\n"
+    ),
+    "currency_before_amounts": _wrap("parse", "amount", "text.str.removeprefix('USD ')"),
+    "quantities_in_words": _wrap(
+        "parse", "quantity", "text.replace({'one': '1', 'two': '2', 'three': '3', 'four': '4'})"
+    ),
+    "currency_names": _wrap(
+        "standardize",
+        "currency",
+        "text.replace({'US Dollar': 'USD', 'Euro': 'EUR', 'Pound Sterling': 'GBP'})",
+    ),
+    "german_countries": _wrap(
+        "standardize",
+        "country",
+        "text.replace({'Vereinigte Staaten': 'US', 'Deutschland': 'DE', "
+        "'Vereinigtes Königreich': 'GB', 'Frankreich': 'FR'})",
+    ),
+    "bare_customer_numbers": _wrap(
+        "customers",
+        "customer_id",
+        "text.where(~text.str.fullmatch(r'\\d+'), 'C' + text.str.zfill(4))",
+    ),
 }
 
 
@@ -180,9 +210,15 @@ def test_cli_scores_new_data_in_its_own_section(tmp_path, cases, project_repo) -
     assert done.exit_code == 0, done.output
     report = json.loads(out.with_suffix(".json").read_text(encoding="utf-8"))
     data = report["propose_new_data"]
-    assert data["fixed"] == [0, 2] and data["meta"]["filters"]["faults"] == ["new_data"]
+    assert data["fixed"] == [0, 4] and data["by_set"]["2"]["fixed"] == [0, 2]
+    assert "set 2, used only for scoring | 0/2 fixed" in out.read_text(encoding="utf-8")
+    assert data["meta"]["filters"]["faults"] == ["new_data"]
     assert "# Fix proposals: new data" in out.read_text(encoding="utf-8")
-    dry = CliRunner().invoke(app, [*args[:6], "--dry-run", "--model", "m"])
-    assert dry.exit_code == 0 and "Cases: 2 x 1" in dry.output, dry.output
+    dry_args = [*args[:6], "--dry-run", "--model", "m"]
+    dry = CliRunner().invoke(app, dry_args)
+    assert dry.exit_code == 0 and "Cases: 4 x 1" in dry.output, dry.output
+    one_set = CliRunner().invoke(app, [*dry_args, "--data-set", "2"])
+    assert one_set.exit_code == 0 and "Cases: 2 x 1" in one_set.output, one_set.output
+    assert CliRunner().invoke(app, [*dry_args, "--data-set", "3"]).exit_code == 2
     none = CliRunner().invoke(app, [*args, "--roles", "leaf"])
     assert none.exit_code == 2 and "No cases match" in none.output

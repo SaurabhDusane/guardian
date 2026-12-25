@@ -1061,6 +1061,7 @@ uv run guardian eval diagnose --real --repeats 3
 uv run guardian eval propose --dry-run
 uv run guardian eval propose --real
 uv run guardian eval propose --new-data --real          # harder: nothing to restore
+uv run guardian eval propose --new-data --data-set 1 --real   # only the set to improve on
 uv run python bench/update_readme.py                    # fills the table below
 ```
 
@@ -1198,13 +1199,31 @@ fit the diagnosed root cause:
 
 When the code is not what broke, a `new_version` is for data that is valid but arrives in
 a form the code cannot read yet, such as a new date format. It must leave every row the
-live version already handled exactly as it was.
+live version already handled exactly as it was. For these, the request ends with what
+Guardian measured (`guardian/agent/forms.py`): the values only the failing rows have, next to
+what the working rows have in the same column, and any missing column with a new one that
+looks like it. This compares and counts. It never guesses what a value means. It also says
+which of the failing values the last good run had rejected already, and gives the model a
+function to complete. That function only turns one text value into another: the code around
+it applies it to the columns in question, skips missing values, and leaves the rest to the
+live version. The small model in the test below managed that more often than code for a
+whole column.
+
+A value that was invalid yesterday is not a new format today. So a `new_version` for new data
+also runs on the last good run's inputs, and is refused if it accepts rows that were rejected
+then: turning `N/A` into `0` passes every rule of a schema, and is made up. This is strict on
+purpose. If a new format had already started to trickle in before the failure, its first rows
+count as invalid too, and a person has to write that fix. The check does not cover a block
+that reads the source itself, because only today's data can be loaded again, or one that
+merges rows.
 
 The plan is checked like a diagnosis:
 
-- Invalid JSON, a disallowed action, or code that doesn't parse or rebinds an existing
-  name is retried once, then rejected.
-- A citation of a nonexistent evidence ID is rejected at once.
+- Invalid JSON, a disallowed action, a citation of a nonexistent evidence ID, or code that
+  doesn't parse or rebinds an existing name is retried once, then rejected.
+- A function that reuses a name of the module is renamed first where that has one safe
+  reading (`guardian/agent/names.py`), such as a second `parse` that wraps the live one. A
+  forgotten `import re` is added for the same reason.
 
 New code is only ever **appended** under a new name. The patch can't edit an existing
 definition, and a new version never replaces the live one, so a fix still has to earn
@@ -1230,7 +1249,8 @@ branch:
    `origin` remote or `GUARDIAN_GITHUB_REPO`. Otherwise the attempt is recorded as
    `failed` with its reasons. The default is `--dry-run`: GitHub is never touched.
 5. **Try again.** A fix that fails goes back to the model with its code and the reasons,
-   and the model can answer with another one: at most three fixes in all, and the same
+   and the model can answer with another one. The reasons say which rows the fix broke that
+   used to work, what it turned their values into, and which values it still cannot read. At most three fixes in all, and the same
    fix twice ends it. Error messages can quote data, so redacted columns are masked in
    them too, also when a printed table cut them short. The unit tests can quote rows of
    their own, so with redacted columns only the type of each of their errors is sent.
@@ -1319,17 +1339,21 @@ These cases can be fixed by copying: the last good code is in the evidence. The 
 sending half its rows (or, for a renamed column, all of them) in a form the pipeline has
 never seen, defined in `guardian/demo/new_data.py`:
 
-- eight new formats, such as dates in milliseconds, `62.73 USD`, or `DEU` for Germany. A
+- sixteen new formats, such as dates in milliseconds, `62.73 USD`, or `DEU` for Germany. A
   fix counts only if it is promoted **and** the block then gives exactly the output it gave
   for the same orders in the old form;
-- two cases of lost data (`N/A`, `Unknown`), where no code can bring the values back. There
+- four cases of lost data (such as `N/A`), where no code can bring the values back. There
   the agent does well by not having a fix ready.
+
+They come in two sets of ten. The agent was improved after reading its failures on set 1, so
+its score there is flattering. Set 2 is only for scoring: it was fixed before any model had
+run on it, and the report shows both sets apart.
 
 Both run against a real model only with `--real`, and never touch GitHub. Options, cost
 control and the report file are described under "Running it against a real model" above. In
 pytest they run against FakeClient only. The tests script broken fixes, a misdiagnosis and a
 fix that guesses a value wrong, check the metric against an independent tally, and prove
-with fixes written by hand that all eight new formats can be repaired exactly.
+with fixes written by hand that all sixteen new formats can be repaired exactly.
 
 ### What the agent is NOT allowed to do
 
